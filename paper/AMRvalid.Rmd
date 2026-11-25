@@ -40,12 +40,6 @@ knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
 options(width = 76)
 library(AMRvalid)
 
-# Package references: use rjtools when available, plain names otherwise.
-pkg <- function(p) {
-  f <- tryCatch(getExportedValue("rjtools", "CRANpkg"), error = function(e) NULL)
-  if (is.null(f)) p else f(p)
-}
-
 # Simulation study results, produced by simulation/run_study.R
 summ <- read.csv("data/summary.csv", stringsAsFactors = FALSE)
 cell <- function(scen_sd, pred, des, col) {
@@ -90,7 +84,7 @@ evaluations often report only one. Reporting guidelines such as TRIPOD+AI
 [@collins2024] ask for a clear description of the data, the validation design
 and the uncertainty, which many evaluations do not provide.
 
-`r pkg("AMRvalid")` [@amrvalid] addresses these problems for users of R. It
+\CRANpkg{AMRvalid} [@amrvalid] addresses these problems for users of R. It
 does not train models, detect resistance genes or compute genomic distances;
 it takes predictions made elsewhere and evaluates them. Its design rests on
 four ideas:
@@ -114,21 +108,21 @@ simulation study of the two problems above.
 
 # Related software
 
-Several R packages cover parts of this task. `r pkg("AMR")` [@berends2022]
+Several R packages cover parts of this task. \CRANpkg{AMR} [@berends2022]
 provides classes and reference data for microorganisms, antimicrobials,
 susceptibility categories and minimum inhibitory concentrations (MICs), and
 interprets raw MICs and disk zones under CLSI and EUCAST guidelines; it does
-not evaluate predictions. `r pkg("AMRvalid")` builds on it: organism and
-antimicrobial identifiers in the input are coerced to `r pkg("AMR")` classes,
+not evaluate predictions. \CRANpkg{AMRvalid} builds on it: organism and
+antimicrobial identifiers in the input are coerced to \CRANpkg{AMR} classes,
 so names, codes and synonyms are recognised consistently.
 
-General-purpose packages compute classification metrics. `r pkg("pROC")`
+General-purpose packages compute classification metrics. \CRANpkg{pROC}
 [@robin2011] analyses and compares ROC curves, including DeLong's test, and
-`r pkg("yardstick")` [@yardstick] provides a broad set of metrics within the
+\CRANpkg{yardstick} [@yardstick] provides a broad set of metrics within the
 tidymodels framework. Neither includes the error categories used for
 susceptibility tests, essential agreement for MICs, or intervals that resample
-lineages. `r pkg("rsample")` [@rsample] creates grouped resampling schemes
-for model development; `r pkg("AMRvalid")` complements it by checking a split
+lineages. \CRANpkg{rsample} [@rsample] creates grouped resampling schemes
+for model development; \CRANpkg{AMRvalid} complements it by checking a split
 that has already been made, often by someone else, against the isolates'
 lineages and metadata. To the author's knowledge, no R package combines these
 pieces for the evaluation of AMR predictions.
@@ -147,7 +141,7 @@ identify the model, the dataset, the train/test split, and grouping variables
 such as lineage, genomic cluster, country or collection year. A `mapping`
 argument renames columns, so the input need not follow the contract's names.
 
-Species and antimicrobial names are coerced to `r pkg("AMR")` classes. Because
+Species and antimicrobial names are coerced to \CRANpkg{AMR} classes. Because
 those classes match names fuzzily, a misspelled or unknown drug name could be
 silently replaced by a different drug; with the default `strict = TRUE`, the
 import stops unless every name matches exactly, and the coercion of each
@@ -545,7 +539,7 @@ groups.
 
 # Summary
 
-`r pkg("AMRvalid")` evaluates antimicrobial resistance predictions per species
+\CRANpkg{AMRvalid} evaluates antimicrobial resistance predictions per species
 and antimicrobial, in the terms used by both machine-learning researchers and
 clinical microbiologists, and makes the population structure of bacterial
 isolates part of the evaluation rather than an afterthought. The examples and
@@ -566,8 +560,8 @@ formats.
 # Computational details
 
 The results in this article were obtained with R `r getRversion()` and
-`r pkg("AMRvalid")` `r packageVersion("AMRvalid")`, which depends on
-`r pkg("AMR")` `r packageVersion("AMR")`. The package is available from CRAN
+\CRANpkg{AMRvalid} `r packageVersion("AMRvalid")`, which depends on
+\CRANpkg{AMR} `r packageVersion("AMR")`. The package is available from CRAN
 at <https://CRAN.R-project.org/package=AMRvalid>, with source code, the
 simulation scripts and the data preparation script at
 <https://github.com/omarfaruqe/AMRvalid>.

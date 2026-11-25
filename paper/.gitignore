@@ -1,0 +1,10 @@
+# Rendered output; rebuild with rmarkdown::render("AMRvalid.Rmd")
+AMRvalid.html
+AMRvalid.pdf
+AMRvalid.tex
+AMRvalid.log
+AMRvalid.R
+AMRvalid_files/
+RJwrapper.*
+RJournal.sty
+*.knit.md
