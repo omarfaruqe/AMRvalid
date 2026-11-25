@@ -2,6 +2,7 @@
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/omarfaruqe/AMRvalid/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/omarfaruqe/AMRvalid/actions/workflows/R-CMD-check.yaml)
+[![CRAN status](https://www.r-pkg.org/badges/version/AMRvalid)](https://CRAN.R-project.org/package=AMRvalid)
 [![Lifecycle: stable](https://img.shields.io/badge/lifecycle-stable-brightgreen.svg)](https://lifecycle.r-lib.org/articles/stages.html#stable)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24151080.svg)](https://doi.org/10.5281/zenodo.24151080)
 <!-- badges: end -->
@@ -21,11 +22,14 @@ distances or interpret raw MICs into S/I/R. It uses the classes of the
 [AMR](https://amr-for-r.org) package (`ab`, `mo`, `sir`, `mic`) for antimicrobial,
 organism, category and MIC identifiers.
 
-> Status: 1.0.0. The API is stable; any future changes will go through deprecation first.
+> Status: on CRAN since November 2026. The API is stable; any future changes will go through deprecation first.
 
 ## Installation
 
 ```r
+# from CRAN
+install.packages("AMRvalid")
+
 # development version from GitHub
 # install.packages("remotes")
 remotes::install_github("omarfaruqe/AMRvalid")
@@ -85,7 +89,7 @@ amr_paired_compare(x, models = c("old", "new"), resample_by = "lineage", thresho
 | 0.1.0 | Data contract, validation, ML and AST metrics, small-denominator intervals (done) |
 | 0.2.0 | Split-integrity checks, distance-to-training evaluation, cluster bootstrap, paired comparison, simulation study (done) |
 | 0.3.0 | Calibration, prevalence adjustment, cluster weighting, provenance and TRIPOD+AI-aligned reporting, public example data and real-data vignette (done) |
-| 1.0.0 | API review (done), CRAN submission (in progress); software paper next |
+| 1.0.0 | API review (done), CRAN release (done); software paper next |
 
 The full design is in [`docs/AMRvalid_Revised_Architecture_v3.docx`](https://github.com/omarfaruqe/AMRvalid/blob/main/docs/AMRvalid_Revised_Architecture_v3.docx).
 
