@@ -14,7 +14,7 @@ abstract: >
   bootstrap intervals, cluster-weighted metrics and paired model comparisons.
   A provenance function maps each evaluation to the TRIPOD+AI reporting
   checklist. The package is illustrated on simulated data and on public
-  *Klebsiella pneumoniae* data, and a simulation study shows how much a
+  Klebsiella pneumoniae data, and a simulation study shows how much a
   random split and isolate-level intervals can mislead.
 draft: true
 author:
@@ -575,3 +575,9 @@ The package code, documentation and this article were developed with the
 assistance of an AI model (Claude, Anthropic). The author designed the
 package, directed and reviewed all code and text, ran the analyses, and takes
 full responsibility for the content.
+
+```{=latex}
+% End of the article body. rjtools::initial_check_article() spell-checks the
+% text up to this marker; the R Journal style prints the reference heading.
+% \section*{References}
+```
