@@ -8,3 +8,4 @@ AMRvalid_files/
 RJwrapper.*
 RJournal.sty
 *.knit.md
+initial_checks.log
