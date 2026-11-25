@@ -75,8 +75,10 @@ lineages are new lineages too.
 
 ## Results (200 replicates per scenario, B = 200)
 
-Run on 2 November 2026 with the bootstrap seeded per replicate, so results are
-identical on any machine and any number of cores (see `results/run_info.txt`).
+First run on 2 November 2026 with the bootstrap seeded per replicate, so
+results are identical on any machine and any number of cores. Re-run with
+AMRvalid 1.0.0 on 25 November 2026 (2 cores) gave identical values; see
+`results/run_info.txt`.
 
 **Optimism** (mean internal AUC minus true AUC on new lineages; 5th–95th
 percentile in brackets):

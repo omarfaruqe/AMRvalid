@@ -1,0 +1,41 @@
+# R Journal article
+
+Source of the article "AMRvalid: Population-Aware Evaluation of Antimicrobial
+Resistance Predictions in R", prepared for *The R Journal* with the
+[rjtools](https://CRAN.R-project.org/package=rjtools) template. This folder
+is excluded from the package build.
+
+| File | Contents |
+|---|---|
+| `AMRvalid.Rmd` | Article source; code chunks run with the installed package |
+| `AMRvalid.bib` | References |
+| `data/summary.csv`, `data/run_info.txt` | Simulation study results, copied from `simulation/results/` |
+| `figures/fig_optimism.png`, `figures/fig_coverage.png` | Simulation study figures, copied from `simulation/results/` |
+
+## Rendering
+
+From this folder, with AMRvalid, rjtools and a LaTeX installation available:
+
+```r
+rmarkdown::render("AMRvalid.Rmd")
+```
+
+This writes `AMRvalid.html` and `AMRvalid.pdf`. Before submitting, run the
+rjtools checks:
+
+```r
+rjtools::initial_check_article(".")
+```
+
+## Reproducing the simulation study
+
+From the package root:
+
+```bash
+Rscript simulation/run_study.R 200 2 200
+cp simulation/results/summary.csv simulation/results/run_info.txt paper/data/
+cp simulation/results/fig_optimism.png simulation/results/fig_coverage.png paper/figures/
+```
+
+Results do not depend on the number of cores, because each bootstrap is
+seeded separately.
