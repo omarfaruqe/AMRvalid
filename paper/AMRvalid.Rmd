@@ -26,6 +26,12 @@ author:
     url: https://github.com/omarfaruqe
     orcid: 0000-0002-1226-7226
     email: faruqe@ru.ac.bd
+  - name: Md Humayun Kabir
+    affiliation: University of Rajshahi
+    address:
+    - Department of Computer Science and Engineering
+    - Rajshahi 6205, Bangladesh
+    orcid: 0000-0002-2640-2361
 type: package
 output:
   rjtools::rjournal_article:
@@ -124,7 +130,7 @@ susceptibility tests, essential agreement for MICs, or intervals that resample
 lineages. \CRANpkg{rsample} [@rsample] creates grouped resampling schemes
 for model development; \CRANpkg{AMRvalid} complements it by checking a split
 that has already been made, often by someone else, against the isolates'
-lineages and metadata. To the author's knowledge, no R package combines these
+lineages and metadata. To the authors' knowledge, no R package combines these
 pieces for the evaluation of AMR predictions.
 
 # Design
@@ -568,13 +574,13 @@ simulation scripts and the data preparation script at
 
 # Acknowledgements
 
-The author thanks the laboratories that submitted genomes and antibiograms to
+The authors thank the laboratories that submitted genomes and antibiograms to
 NCBI Pathogen Detection. This work received no specific funding.
 
 The package code, documentation and this article were developed with the
-assistance of an AI model (Claude, Anthropic). The author designed the
-package, directed and reviewed all code and text, ran the analyses, and takes
-full responsibility for the content.
+assistance of an AI model (Claude, Anthropic). M. O. Faruqe designed the
+package, directed and reviewed all code and text, and ran the analyses. Both
+authors reviewed the article and take full responsibility for its content.
 
 ```{=latex}
 % End of the article body. rjtools::initial_check_article() spell-checks the
