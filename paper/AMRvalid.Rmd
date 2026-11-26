@@ -566,7 +566,7 @@ formats.
 
 # Computational details
 
-The results in this article were obtained with R `r getRversion()` and
+The results in this article were obtained with R `r getRversion()` [@rcore2026] and
 \CRANpkg{AMRvalid} `r packageVersion("AMRvalid")`, which depends on
 \CRANpkg{AMR} `r packageVersion("AMR")`. The package is available from CRAN
 at <https://CRAN.R-project.org/package=AMRvalid>, with source code, the
