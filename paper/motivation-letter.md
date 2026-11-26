@@ -1,8 +1,8 @@
 ---
-title: "Motivating letter"
 output: pdf_document
-geometry: margin=2.5cm
+geometry: "top=2cm, bottom=2cm, left=2.5cm, right=2.5cm"
 fontsize: 11pt
+pagestyle: empty
 ---
 
 26 November 2026
@@ -56,12 +56,21 @@ Dr. Md. Humayun Kabir is the corresponding author
 
 Yours sincerely,
 
-Md Omar Faruqe\
-Associate Professor, Department of Computer Science and Engineering\
-University of Rajshahi, Rajshahi 6205, Bangladesh\
+\vspace{1em}
+\noindent
+\begin{minipage}[t]{0.49\textwidth}
+Md Omar Faruqe\\
+Associate Professor\\
+Department of Computer Science and Engineering\\
+University of Rajshahi\\
+Rajshahi 6205, Bangladesh\\
 faruqe@ru.ac.bd
-
-Md. Humayun Kabir\
-Professor, Department of Computer Science and Engineering\
-University of Rajshahi, Rajshahi 6205, Bangladesh\
-hkj_cse@ru.ac.bd
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+Md. Humayun Kabir\\
+Professor\\
+Department of Computer Science and Engineering\\
+University of Rajshahi\\
+Rajshahi 6205, Bangladesh\\
+hkj\_cse@ru.ac.bd
+\end{minipage}
