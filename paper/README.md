@@ -11,6 +11,9 @@ is excluded from the package build.
 | `AMRvalid.bib` | References |
 | `data/summary.csv`, `data/run_info.txt` | Simulation study results, copied from `simulation/results/` |
 | `figures/fig_optimism.png`, `figures/fig_coverage.png` | Simulation study figures, copied from `simulation/results/` |
+| `motivation-letter.md` | Motivating letter required with the submission (rendered to PDF) |
+| `_Rpackages.txt` | R packages needed to build the article, one per line |
+| `make_submission.sh` | Renders everything and builds `AMRvalid-submission.zip` for the submission form |
 
 ## Rendering
 
@@ -39,3 +42,13 @@ cp simulation/results/fig_optimism.png simulation/results/fig_coverage.png paper
 
 Results do not depend on the number of cores, because each bootstrap is
 seeded separately.
+
+## Building the submission archive
+
+```bash
+bash paper/make_submission.sh
+```
+
+This renders the article and the letter, collects the article files, the
+simulation scripts and `_Rpackages.txt`, and writes
+`paper/AMRvalid-submission.zip` (not tracked in git).
