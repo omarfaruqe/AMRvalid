@@ -26,12 +26,13 @@ author:
     url: https://github.com/omarfaruqe
     orcid: 0000-0002-1226-7226
     email: faruqe@ru.ac.bd
-  - name: Md Humayun Kabir
+  - name: Md. Humayun Kabir
     affiliation: University of Rajshahi
     address:
     - Department of Computer Science and Engineering
     - Rajshahi 6205, Bangladesh
     orcid: 0000-0002-2640-2361
+    email: hkj_cse@ru.ac.bd
 type: package
 output:
   rjtools::rjournal_article:
