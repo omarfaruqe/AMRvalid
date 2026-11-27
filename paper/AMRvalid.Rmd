@@ -753,8 +753,8 @@ lineage intervals.
 predictors were evaluated by the AUC and by the very major error rate at a
 probability threshold of 0.5, with 200 replicates per setting; the 8-lineage
 setting was repeated with 1,000 bootstrap replicates instead of 200. All
-predictors were unbiased on new lineages (mean error within
-$\pm$`r formatC(max(abs(ex$mean_error)), digits = 2, format = "f")` for both
+predictors were unbiased on new lineages (absolute mean error at most
+`r formatC(max(abs(ex$mean_error)), digits = 2, format = "f")` for both
 metrics). Figure \@ref(fig:extension) shows coverage. Isolate intervals
 fell short at every number of test lineages, covering the true AUC in
 `r rng(ex$coverage_isolate[ex$metric == "roc_auc"])` of replicates and the true
@@ -815,7 +815,11 @@ val_file <- "data/validation.csv"
 val <- if (file.exists(val_file)) read.csv(val_file) else NULL
 val_n <- if (is.null(val)) NA else nrow(val)
 val_models <- if (is.null(val)) NA else length(unique(val$model))
-val_max <- if (is.null(val)) NA else signif(max(val$abs_difference), 2)
+other <- val[val$metric != "log_loss", ]
+ll <- val[val$metric == "log_loss", ]
+val_max <- signif(max(other$abs_difference), 1)
+ll_same <- unique(sub("/.*", "", ll$model[ll$abs_difference < 1e-12]))
+ll_diff <- max(ll$abs_difference)
 ```
 
 The package has 98 unit tests (\CRANpkg{testthat}). Most compare results with
@@ -828,8 +832,14 @@ the script `validation.R`, included with this article, compares
 ROC-AUC and its DeLong interval with \CRANpkg{pROC}, and sensitivity,
 specificity, predictive values, F1 score, Matthews correlation coefficient,
 accuracy, Brier score and log loss with \CRANpkg{yardstick}. Across
-`r val_n` values for `r val_models` predictors, the largest absolute
-difference was `r val_max`. The package passes `R CMD check` on Linux, macOS
+`r val_n` values for `r val_models` predictors, all metrics except log loss
+agreed to within `r format(val_max, scientific = TRUE)`. Log loss agreed
+exactly for the `r paste(ll_same, collapse = " and ")` predictors; for the
+memorising predictor it differed by up to `r formatC(ll_diff, digits = 2, format = "f")`,
+because its probabilities include exact zeros and ones and the two packages
+bound probabilities away from 0 and 1 at different values (\CRANpkg{AMRvalid}
+at $10^{-15}$, \CRANpkg{yardstick} at machine precision). Both are
+conventions for an infinite loss. The package passes `R CMD check` on Linux, macOS
 and Windows in continuous integration.
 
 Speed is not a bottleneck for typical collections. On a two-core cloud
