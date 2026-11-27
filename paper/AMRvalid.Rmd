@@ -817,7 +817,8 @@ val_n <- if (is.null(val)) NA else nrow(val)
 val_models <- if (is.null(val)) NA else length(unique(val$model))
 other <- val[val$metric != "log_loss", ]
 ll <- val[val$metric == "log_loss", ]
-val_max <- signif(max(other$abs_difference), 1)
+val_max <- max(other$abs_difference)
+stopifnot(val_max < 1e-14)
 ll_same <- unique(sub("/.*", "", ll$model[ll$abs_difference < 1e-12]))
 ll_diff <- max(ll$abs_difference)
 ```
@@ -833,7 +834,7 @@ ROC-AUC and its DeLong interval with \CRANpkg{pROC}, and sensitivity,
 specificity, predictive values, F1 score, Matthews correlation coefficient,
 accuracy, Brier score and log loss with \CRANpkg{yardstick}. Across
 `r val_n` values for `r val_models` predictors, all metrics except log loss
-agreed to within `r format(val_max, scientific = TRUE)`. Log loss agreed
+agreed to within $10^{-14}$. Log loss agreed
 exactly for the `r paste(ll_same, collapse = " and ")` predictors; for the
 memorising predictor it differed by up to `r formatC(ll_diff, digits = 2, format = "f")`,
 because its probabilities include exact zeros and ones and the two packages
