@@ -455,19 +455,24 @@ forms by single-linkage clustering at 50 SNPs [@ncbipd], the largest holding
 `r format(nrow(u) - n_clustered, big.mark = ",")` isolates are in no cluster;
 below they are treated as their own groups, which assumes they are unrelated to
 each other. Evaluation per predictor
-(Figure \@ref(fig:ncbi-plot)) shows the expected trade-off: the broader rule for
+(Table \@ref(tab:ncbi-eval) and Figure \@ref(fig:ncbi-plot)) shows the
+expected trade-off: the broader rule for
 each antimicrobial lowers very major errors and raises major errors.
 
 ```{r ncbi-eval}
 e <- amr_evaluate(x)
 key <- c("sensitivity", "specificity", "very_major_error", "major_error")
-tab <- as.data.frame(e)[e$metric %in% key,
-                        c("model_id", "metric", "estimate", "lower", "upper")]
-tab[, 3:5] <- round(tab[, 3:5], 3)
-print(tab, row.names = FALSE)
+tab <- as.data.frame(e)[e$metric %in% key, ]
+tab$value <- sprintf("%.3f (%.2f, %.2f)", tab$estimate, tab$lower, tab$upper)
+wide <- reshape(tab[, c("model_id", "metric", "value")], idvar = "model_id",
+                timevar = "metric", direction = "wide")
+wide <- wide[, c("model_id", paste0("value.", key))]
+names(wide) <- c("Rule", "Sensitivity", "Specificity", "VME", "ME")
+knitr::kable(wide, row.names = FALSE, booktabs = TRUE,
+             caption = "Performance of the four rules, with 95\\% Wilson intervals.")
 ```
 
-```{r ncbi-plot, echo = FALSE, fig.width = 8, fig.height = 5, fig.cap = "Sensitivity and specificity of the four rules with 95\\% Wilson intervals, one row per antimicrobial and rule, as drawn by the package's plot method."}
+```{r ncbi-plot, echo = FALSE, fig.width = 6.5, fig.height = 5, out.width = "100%", fig.cap = "Sensitivity and specificity of the four rules with 95\\% Wilson intervals, one row per antimicrobial and rule, as drawn by the package's plot method."}
 plot(e)
 ```
 

@@ -20,7 +20,7 @@ ink_muted <- "#6b6b6b"
 grid_col <- "#e6e6e3"
 
 setup_par <- function() {
-  graphics::par(mar = c(6.5, 5, 3, 1), col.axis = ink_muted, col.lab = ink, col.main = ink, fg = ink_muted,
+  graphics::par(mar = c(6.5, 5, 1.5, 1), col.axis = ink_muted, col.lab = ink, col.main = ink, fg = ink_muted,
                 family = "sans", las = 1, mgp = c(3.2, 0.7, 0), tcl = -0.3)
 }
 short <- function(s) sub(" lineage effect", "", s)
@@ -62,8 +62,7 @@ scen_mid <- tapply(pos, cells$scenario, mean)[scen_order]
 graphics::mtext(paste(short(scen_order), "lineage effect"), side = 1, at = scen_mid, line = 2.6, col = ink, font = 2)
 graphics::legend("topleft", fill = c(col_naive, col_aware), border = NA, bty = "n", cex = 0.85,
                  legend = c("random split", "lineage-held-out split"), text.col = ink)
-graphics::title(main = "Random splits overstate the lineage-memorising predictor", adj = 0, cex.main = 1,
-                font.main = 1)
+# No in-figure title: the caption in the article and README describes the figure.
 grDevices::dev.off()
 
 # Figure 2: coverage -------------------------------------------------------
@@ -88,8 +87,7 @@ scen_mid <- tapply(colMeans(mids), lin$scenario, mean)[scen_order]
 graphics::mtext(paste(short(scen_order), "lineage effect"), side = 1, at = scen_mid, line = 2.2, col = ink, font = 2)
 graphics::legend("topleft", fill = c(col_naive, col_aware), border = NA, bty = "n", cex = 0.85, horiz = TRUE,
                  legend = c("isolate-level bootstrap", "lineage-level bootstrap"), text.col = ink)
-graphics::title(main = "Lineage-level intervals keep close to their nominal coverage (lineage-held-out design)",
-                adj = 0, cex.main = 1, font.main = 1)
+# No in-figure title: the caption in the article and README describes the figure.
 grDevices::dev.off()
 
 cat("Figures written to", out_dir, "\n")
