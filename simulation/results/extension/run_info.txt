@@ -1,0 +1,8 @@
+Run finished: 2026-11-26 13:07 EST
+Duration (minutes): 30.5
+Replicates per cell: 200
+Bootstrap replicates: 200 (check: 1000 )
+Development lineages: 40, 100, 250
+Settings: isolates_per_lineage = 25, external_lineages = 200, marker_effect = 3, lineage_sd = 1.5, intercept = -1.5, test_fraction = 0.2, k = 5, n_accessory = 30, accessory_flip = 0.05, ridge_lambda = 1, threshold = 0.5
+AMRvalid version: 1.0.0
+R version: R version 4.3.3 (2024-02-29)

@@ -14,8 +14,9 @@ mkdir -p "$stage/simulation"
 cp AMRvalid.pdf AMRvalid.html AMRvalid.Rmd AMRvalid.bib AMRvalid.tex AMRvalid.R \
    RJwrapper.tex RJournal.sty _Rpackages.txt motivation-letter.pdf "$stage/"
 cp -R data figures "$stage/"
-cp ../simulation/run_study.R ../simulation/make_figures.R ../simulation/README.md \
-   "$stage/simulation/"
+cp ../simulation/run_study.R ../simulation/run_extension.R ../simulation/run_ridge_optimism.R \
+   ../simulation/make_figures.R ../simulation/README.md "$stage/simulation/"
+cp validation.R "$stage/"
 
 # 3. Zip it (the R Journal limit is 10 Mb)
 rm -f AMRvalid-submission.zip

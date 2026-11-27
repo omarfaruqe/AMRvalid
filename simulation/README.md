@@ -105,6 +105,36 @@ removed the bias, at the price of noisier estimates from only 8 test lineages.
 | Strong | marker | 53% | 86% |
 
 Isolate-level intervals missed the true value up to half the time. Lineage-level
-intervals were close to nominal; their remaining shortfall (86–93% rather than
-95%) reflects having only 8 independent lineages, which is why
-`amr_bootstrap()` warns when there are fewer than 20 groups.
+intervals were much closer to nominal (86–93% rather than 95%). The follow-up
+study below shows that this remaining shortfall does not disappear with more
+test lineages.
+
+## Follow-up study
+
+`run_extension.R` and `run_ridge_optimism.R` answer four further questions
+(outputs in `results/extension/`):
+
+```bash
+Rscript simulation/run_extension.R 200 2 200     # about 30 minutes on 2 cores
+Rscript simulation/run_ridge_optimism.R 200 2    # about 6 minutes on 2 cores
+```
+
+1. **A realistic learner.** A ridge logistic regression on the causal marker
+   and 30 accessory genes whose presence identifies lineages (no causal
+   effect). Under a random split it was optimistic by +0.02, +0.11 and +0.20
+   AUC units in the weak, moderate and strong scenarios; the lineage-held-out
+   split removed the bias.
+2. **More test lineages.** In the moderate scenario, 8, 20 and 50 test
+   lineages (40, 100 and 250 development lineages). Lineage-bootstrap coverage
+   of the true AUC stayed at 90–93% for all three; isolate-bootstrap coverage
+   stayed at 46–63%. The shortfall of lineage intervals is therefore not only a
+   matter of few lineages.
+3. **A susceptibility-testing metric.** The very major error rate at a
+   threshold of 0.5: lineage-bootstrap coverage 82–92%, isolate-bootstrap
+   coverage 29–50%.
+4. **Bootstrap replicates.** Repeating the 8-lineage setting with B = 1000
+   changed coverage by at most 2.5 percentage points, within Monte Carlo error
+   (about 2 points with 200 replicates).
+
+All predictors were unbiased on new lineages under the lineage-held-out design
+(mean error within ±0.01).

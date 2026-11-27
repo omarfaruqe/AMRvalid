@@ -4,7 +4,7 @@ date: "2026-11-25"
 abstract: >
   Genome-based predictions of antimicrobial resistance are usually validated
   on collections of related bacterial isolates, which can make performance
-  look better than it will be on new strains. AMRvalid is an R package for
+  look better than it is on new strains. AMRvalid is an R package for
   evaluating resistance predictions made by external models and rule-based
   tools against phenotypic reference results. It reports performance per
   species and antimicrobial, in machine-learning terms and in the error
@@ -12,10 +12,11 @@ abstract: >
   for population structure: checks for overlap between training and test
   lineages, performance by genomic distance to the training data, cluster
   bootstrap intervals, cluster-weighted metrics and paired model comparisons.
-  A provenance function maps each evaluation to the TRIPOD+AI reporting
-  checklist. The package is illustrated on simulated data and on public
-  Klebsiella pneumoniae data, and a simulation study shows how much a
-  random split and isolate-level intervals can mislead.
+  A provenance function records what each evaluation supplies, checks and
+  leaves open. The package is illustrated on simulated and public
+  Klebsiella pneumoniae data. In a simulation study, a random split
+  overstated performance on new lineages by up to 0.33 in AUC, and
+  isolate-level intervals often missed the true value.
 draft: true
 author:
   - name: Md Omar Faruqe
@@ -52,7 +53,7 @@ summ <- read.csv("data/summary.csv", stringsAsFactors = FALSE)
 cell <- function(scen_sd, pred, des, col) {
   summ[summ$lineage_sd == scen_sd & summ$predictor == pred & summ$design == des, col]
 }
-pct <- function(v) paste0(floor(100 * v + 0.5), "%")
+pct <- function(v) paste0(floor(100 * v + 0.5 + 1e-9), "%")
 f2 <- function(v) formatC(v, digits = 2, format = "f")
 signed <- function(v) ifelse(v >= 0, paste0("+", f2(v)), paste0("-", f2(abs(v))))
 ```
@@ -83,13 +84,19 @@ isolates as independent too narrow [@field2007].
 
 Second, two communities evaluate these predictions in different terms.
 Machine-learning studies report sensitivity, specificity and the area under
-the ROC curve; clinical microbiology evaluates susceptibility tests by
+the ROC curve. Clinical microbiology evaluates susceptibility test devices by
 categorical agreement and by very major errors (a resistant isolate called
-susceptible), major errors and minor errors [@iso20776]. A prediction that
-looks acceptable in one vocabulary can be unacceptable in the other, and
-evaluations often report only one. Reporting guidelines such as TRIPOD+AI
-[@collins2024] ask for a clear description of the data, the validation design
-and the uncertainty, which many evaluations do not provide.
+susceptible), major errors and minor errors [@fda2009], and evaluates
+minimum inhibitory concentrations (MICs) by essential agreement and bias
+[@iso20776]. A prediction that looks acceptable in one vocabulary can be
+unacceptable in the other, and evaluations often report only one. The EUCAST
+subcommittee on whole-genome sequencing for susceptibility testing found the
+published evidence for genotype-based prediction poor and called for agreed
+principles and minimum performance standards [@ellington2017]. Reporting
+guidelines for diagnostic accuracy studies (STARD; @bossuyt2015) and for
+prediction models (TRIPOD+AI; @collins2024) ask for a clear description of the
+data, the reference standard, the validation design and the uncertainty, which
+many evaluations do not provide.
 
 \CRANpkg{AMRvalid} [@amrvalid] addresses these problems for users of R. It
 does not train models, detect resistance genes or compute genomic distances;
@@ -107,7 +114,7 @@ four ideas:
    performance on genomic distance to the training data, in bootstrap
    intervals and in cluster weighting.
 4. Each evaluation records what was supplied, what was checked and what is
-   still missing, mapped to the TRIPOD+AI checklist.
+   still missing, so that the gaps in a report are visible.
 
 The package is on CRAN and archived on Zenodo. This article describes its
 design, illustrates it on simulated and public data, and reports a
@@ -131,8 +138,20 @@ susceptibility tests, essential agreement for MICs, or intervals that resample
 lineages. \CRANpkg{rsample} [@rsample] creates grouped resampling schemes
 for model development; \CRANpkg{AMRvalid} complements it by checking a split
 that has already been made, often by someone else, against the isolates'
-lineages and metadata. To the authors' knowledge, no R package combines these
-pieces for the evaluation of AMR predictions.
+lineages and metadata. Outside R, grouped cross-validation is available in
+general machine-learning libraries such as scikit-learn's `GroupKFold`
+[@pedregosa2011], but it, too, serves model development rather than the
+evaluation of predictions that already exist. To the authors' knowledge, no R
+package combines these pieces for the evaluation of AMR predictions.
+
+\CRANpkg{AMRvalid} also does not decide whether a predictor is acceptable.
+Acceptance criteria belong to the intended use: for susceptibility test
+devices, for example, the FDA guidance asks for categorical agreement above
+89.9%, a major error rate below 3% of susceptible isolates, and a very major
+error rate whose upper 95% confidence limit is below 7.5% [@fda2009]. The
+package reports the quantities such criteria are built on, including the
+confidence limits, so that users can compare them with the criteria that apply
+to their setting.
 
 # Design
 
@@ -187,13 +206,23 @@ knitr::kable(metric_tab, caption = "Metrics reported in each stratum of an evalu
 
 Proportions get Wilson score [@wilson1927] or Clopper--Pearson [@clopper1934]
 intervals, both of which behave well when counts are small. The AUC interval
-uses DeLong's variance [@delong1988]. Intermediate results need an explicit
-rule: binary metrics exclude them by default or count them as susceptible or
-resistant, while the agreement metrics count them as minor errors. The
-denominator of the very major and major error rates also differs between
-guidance documents, so `vme_denominator` chooses between resistant (or
-susceptible) reference isolates and all evaluable isolates, and the choice is
-recorded with the results.
+uses DeLong's variance [@delong1988]. All three treat isolates as independent,
+so they are too narrow when isolates are clonally related; `amr_bootstrap()`
+(below) gives cluster-aware intervals for every metric.
+
+Intermediate results need an explicit rule: binary metrics exclude them by
+default or count them as susceptible or resistant, while the agreement metrics
+count them as minor errors. Excluding them can change sensitivity and
+specificity, so the choice is recorded with the results and is worth varying
+(Example 2 shows how much it matters). The denominators of the error rates
+also need care. The FDA guidance divides very major errors by the number of
+resistant reference isolates, major errors by the number of susceptible ones
+and minor errors by all isolates [@fda2009]; some studies divide all three by
+the total number of isolates. The default `vme_denominator = "class"` follows
+the FDA definitions, under which, with intermediate results excluded, the very
+major error rate equals one minus sensitivity and the major error rate one
+minus specificity; `"all"` uses the total. The choice is recorded with the
+results.
 
 Two further tools address the setting in which predictions are used.
 `amr_calibration()` assesses whether predicted probabilities match observed
@@ -219,10 +248,14 @@ lineages also occur in training.
 distances computed elsewhere (for example SNP or core-genome MLST allele
 distances), assigns each test isolate the distance to its nearest training
 isolate, and evaluates performance in distance bands. A trend model
-summarises the change, as an odds ratio per standard deviation of distance for
-correct calls or as a slope for the squared error of probabilities. A
-predictor that has learned mechanisms should degrade little with distance;
-one that has memorised lineages degrades sharply.
+summarises the change. For categorical predictions it is a logistic regression
+of correct classification on distance, reported as an odds ratio per standard
+deviation of distance; for probabilities without a threshold it is a linear
+regression of each isolate's squared error (its Brier score contribution) on
+distance, reported as the change per standard deviation. Its Wald interval
+treats isolates as independent and is descriptive. A predictor that has
+learned mechanisms should degrade little with distance; one that has memorised
+lineages degrades sharply.
 
 **Cluster bootstrap.** `amr_bootstrap()` computes percentile intervals by
 resampling whole groups rather than isolates: `resample_by = "lineage"` or
@@ -235,20 +268,35 @@ test for accuracy.
 
 **Cluster weighting.** With `weight_by = "genomic_cluster"`, every cluster
 contributes a total weight of one, shared by its isolates, so a large outbreak
-clone counts as much as a single sporadic isolate. The weighted metrics answer
-a different question from the unweighted ones: how the predictor performs
-across distinct strains rather than across isolates.
+clone counts as much as a single sporadic isolate. Weighted proportions use
+sums of weights as numerator and denominator, with Wilson or Clopper--Pearson
+intervals computed at the Kish effective sample size,
+$(\sum w)^2 / \sum w^2$ [@kish1965]; the weighted AUC is a weighted
+Mann--Whitney statistic with no closed-form interval, so its uncertainty comes
+from `amr_bootstrap()`. The weighted metrics answer a different question from
+the unweighted ones: how the predictor performs across distinct strains rather
+than across isolates.
 
 ## Reporting
 
 `amr_provenance()` lists what an evaluation contains and labels each item as
-supplied by the user, checked by the package or not assessable from the data,
-with the corresponding TRIPOD+AI item [@collins2024]. `amr_report()` writes a
+supplied by the user, checked by the package or not assessable from the data.
+The choice of reporting framework deserves a comment. TRIPOD+AI
+[@collins2024] covers models that predict an individual's diagnosis or
+outcome, which fits machine-learning predictors. A genotype-based prediction
+can also be viewed as an index test compared with a reference standard, the
+setting of STARD 2015 [@bossuyt2015], and STARD is the more natural framework
+for rule-based interpreters, which are not fitted models. The items
+`amr_provenance()` tracks, such as the data source and eligibility, the
+reference method and breakpoints, the handling of intermediate results, the
+validation design and the uncertainty, appear in both checklists. The package
+currently labels them with TRIPOD+AI item numbers; a STARD mapping is planned.
+`amr_report()` writes a
 self-contained Markdown or HTML report with the data summary, validation and
 split checks, metrics with intervals, calibration and distance results where
-available, automatically detected limitations and the provenance table. The package does not
-claim that a report satisfies the checklist; it shows which items are covered
-and which are still the author's responsibility.
+available, automatically detected limitations and the provenance table. The
+package does not claim that a report satisfies either checklist; it shows which items are covered
+and which are still the analyst's responsibility.
 
 # Example 1: simulated data with a known truth
 
@@ -305,16 +353,26 @@ knn$dataset_id <- "all test isolates"
 d <- amr_distance_eval(knn, distances = sim$distances,
                        train_manifest = sim$train_manifest,
                        bands = c(0, 20, 100, Inf))
-print(d$trend[, c("effect", "lower", "upper")], digits = 2, row.names = FALSE)
+print(d$trend[, c("model", "effect", "lower", "upper")], digits = 2,
+      row.names = FALSE)
 ```
 
-```{r distance, echo = FALSE, fig.width = 7, fig.height = 4.2, fig.cap = "ROC-AUC of the memorising predictor by distance from each test isolate to its nearest training isolate, with Wilson intervals. Isolates whose lineage is in training (distance below 20) are predicted well; isolates from other lineages are predicted at chance level (dashed line)."}
+```{r distance-numbers, include = FALSE}
+tr <- d$trend
+```
+
+```{r distance, echo = FALSE, fig.width = 7, fig.height = 4.2, fig.cap = "ROC-AUC of the memorising predictor by distance from each test isolate to its nearest training isolate, with 95\\% DeLong intervals. Distances are in the simulator's arbitrary units; isolates whose lineage is in training lie within 20 units of a training isolate and are predicted well, while isolates from other lineages are predicted at chance level (dashed line)."}
 plot(d)
 ```
 
 Isolates with a relative from the same lineage in training are predicted
-well; the others are close to a coin toss, and the squared error increases
-with distance.
+well; the others are close to a coin toss. Because the predictions are
+probabilities and no threshold was given, the trend model is a Brier-score
+slope: each standard deviation of distance adds
+`r formatC(tr$effect, digits = 3, format = "f")` (95% CI
+`r formatC(tr$lower, digits = 3, format = "f")` to
+`r formatC(tr$upper, digits = 3, format = "f")`) to an isolate's expected
+squared error.
 
 Finally, the two bootstrap schemes give different intervals for the marker
 predictor on the external set, which has 450 isolates in 30 lineages:
@@ -331,6 +389,24 @@ print(rbind(isolate = ci("isolate_id"), lineage = ci("lineage")), digits = 3)
 The lineage interval is wider because 450 related isolates carry the
 information of only 30 independent lineages.
 
+Discrimination is not the only property that fails on new lineages.
+Calibration on the external set (Figure \@ref(fig:calibration)) shows that the
+memorising predictor's probabilities are uninformative there (slope near 0),
+while the marker predictor's are informative but too cautious (slope above 1),
+because it averages over lineage effects it cannot see:
+
+```{r calib}
+cal <- amr_calibration(x[x$dataset_id == "external" &
+                         x$model_id %in% c("knn/random", "marker/random"), ],
+                       bins = 10)
+print(cal$summary[, c("model_id", "intercept", "slope", "ece")], digits = 2,
+      row.names = FALSE)
+```
+
+```{r calibration, echo = FALSE, fig.width = 8, fig.height = 4, fig.cap = "Calibration on the external lineages of the memorising (left) and marker (right) predictors, trained on the random split: binned observed proportions with 95\\% Wilson intervals against predicted probability. The dashed line marks perfect calibration."}
+plot(cal)
+```
+
 # Example 2: rule-based predictions on public data
 
 The package includes a dataset derived from NCBI Pathogen Detection
@@ -338,12 +414,24 @@ The package includes a dataset derived from NCBI Pathogen Detection
 pneumoniae* isolates with laboratory susceptibility results for meropenem and
 ciprofloxacin. The predictions come from four simple rules applied to
 AMRFinderPlus genotypes, two per antimicrobial: for meropenem, the presence of
-a carbapenemase gene, or additionally porin disruption combined with an ESBL
-or AmpC gene; for ciprofloxacin, mutations in the quinolone
-resistance-determining regions (QRDR), or additionally plasmid-mediated
-quinolone resistance (PMQR) genes. The rules are illustrative; the point is the
-evaluation. The script that builds the dataset from the public files is in the
-package's source repository.
+a carbapenemase gene (*bla*~KPC~, *bla*~NDM~, *bla*~VIM~, *bla*~IMP~ or an
+OXA-48-like gene), or additionally a mutation in the OmpK35 or OmpK36 porin
+gene reported by AMRFinderPlus combined with an ESBL or AmpC gene (*bla*~CTX-M~, *bla*~DHA~, *bla*~CMY~, *bla*~ACT~ or
+*bla*~FOX~); for ciprofloxacin, substitutions in the quinolone
+resistance-determining regions (QRDR: GyrA S83 or D87, ParC S80 or E84), or
+additionally plasmid-mediated quinolone resistance (PMQR) genes (*qnr*,
+*aac(6')-Ib-cr* or *qepA*). The rules are deliberately simple; the point is the
+evaluation, not the rules. The data come from NCBI analysis version
+PDG000000012.2568, which fixes the snapshot, and the script that rebuilds the
+dataset from the public files is in the package's source repository.
+
+Two features of these data matter for interpretation. First, isolates with a
+submitted antibiogram are a selected subset of public genomes, enriched for
+surveillance and outbreak studies of resistant strains: 52% of the
+meropenem-tested isolates are resistant. The results therefore describe this
+collection, not *K. pneumoniae* in general. Second, the reference phenotypes
+were produced by many laboratories, with methods and breakpoint versions that
+the public metadata do not record.
 
 ```{r ncbi}
 d <- amr_example_data()
@@ -361,8 +449,12 @@ n_projects <- length(unique(d$bioproject))
 ```
 
 The isolates come from `r n_projects` studies, and many are relatives:
-`r n_clustered` isolates fall into `r n_clusters` NCBI SNP clusters, the
-largest holding `r max_cluster` isolates. Evaluation per predictor
+`r n_clustered` isolates fall into `r n_clusters` NCBI SNP clusters, which NCBI
+forms by single-linkage clustering at 50 SNPs [@ncbipd], the largest holding
+`r max_cluster` isolates. The remaining
+`r format(nrow(u) - n_clustered, big.mark = ",")` isolates are in no cluster;
+below they are treated as their own groups, which assumes they are unrelated to
+each other. Evaluation per predictor
 (Figure \@ref(fig:ncbi-plot)) shows the expected trade-off: the broader rule for
 each antimicrobial lowers very major errors and raises major errors.
 
@@ -378,6 +470,34 @@ print(tab, row.names = FALSE)
 ```{r ncbi-plot, echo = FALSE, fig.width = 8, fig.height = 5, fig.cap = "Sensitivity and specificity of the four rules with 95\\% Wilson intervals, one row per antimicrobial and rule, as drawn by the package's plot method."}
 plot(e)
 ```
+
+## How much does the handling of intermediate results matter?
+
+About 4% of isolates have an intermediate or susceptible-dose-dependent
+reference result. Re-running the evaluation with the two alternative rules
+shows how much the choice moves the binary metrics:
+
+```{r ncbi-intermediate}
+im <- do.call(rbind, lapply(c("exclude", "susceptible", "resistant"), function(rule) {
+  r <- as.data.frame(amr_evaluate(x, intermediate = rule))
+  r <- r[r$family == "ml" & r$metric %in% c("sensitivity", "specificity"), ]
+  short <- c("carbapenemase genes" = "carbapenemase",
+             "carbapenemase or porin + ESBL/AmpC" = "carb. or porin",
+             "QRDR mutations" = "QRDR", "QRDR mutations or PMQR genes" = "QRDR or PMQR")
+  data.frame(rule_set = short[r$model_id], metric = r$metric, rule = rule,
+             estimate = round(r$estimate, 3))
+}))
+im <- reshape(im, idvar = c("rule_set", "metric"), timevar = "rule",
+              direction = "wide")
+names(im) <- sub("estimate\\.", "", names(im))
+print(im, row.names = FALSE)
+```
+
+Counting intermediate results as susceptible lowers specificity by six to nine
+percentage points for three of the four rules, because many intermediate
+isolates carry the genes these rules look for; counting them as resistant
+lowers the sensitivity of the QRDR rule by four points. Reports should state
+the rule used and, where it matters as much as here, show the alternatives.
 
 ## Do outbreak clones flatter the results?
 
@@ -431,6 +551,7 @@ pc <- amr_paired_compare(mero, models = c("carbapenemase genes",
                          "carbapenemase or porin + ESBL/AmpC"),
                          resample_by = "genomic_cluster", B = 500, seed = 1)
 pc <- as.data.frame(pc)
+mcn <- pc$mcnemar_p[pc$metric == "accuracy"]
 pc <- pc[pc$metric %in% c("accuracy", "very_major_error", "major_error"),
          c("metric", "difference", "lower", "upper", "n_matched")]
 pc[, 2:4] <- round(pc[, 2:4], 3)
@@ -438,7 +559,8 @@ print(pc, row.names = FALSE)
 ```
 
 The broader rule lowers the very major error rate and raises the major error
-rate by a similar amount, leaving accuracy unchanged. Which rule is preferable
+rate by a similar amount, leaving accuracy unchanged; the exact McNemar test
+for accuracy gives p = `r formatC(mcn, digits = 2, format = "f")`. Which rule is preferable
 depends on which error matters more in practice, which is a clinical rather
 than a statistical decision.
 
@@ -459,9 +581,56 @@ print(w, row.names = FALSE)
 ```
 
 The QRDR-only rule misses far more resistant isolates collected from 2021 on,
-while the rule that also counts PMQR genes stays accurate. The table shows
-that performance is not stable; it cannot show why. Changes can reflect new
-resistance mechanisms, changed breakpoints or different submitting studies.
+while the rule that also counts PMQR genes stays accurate. A table like this
+shows that performance is not stable; it cannot show why. Here the genotypes
+of the missed isolates point to an explanation:
+
+```{r ncbi-why}
+cip <- d[d$drug == "ciprofloxacin", ]
+g <- reshape(cip[, c("isolate_id", "truth", "collection_year", "bioproject",
+                     "model_id", "prediction")],
+             idvar = c("isolate_id", "truth", "collection_year", "bioproject"),
+             timevar = "model_id", direction = "wide")
+g$period <- cut(g$collection_year, c(-Inf, 2016, 2020, Inf),
+                labels = c("to 2016", "2017-2020", "2021 on"))
+# PMQR genes but no QRDR substitution: called S by the first rule, R by the second
+g$pmqr_only <- g[["prediction.QRDR mutations"]] == "S" &
+  g[["prediction.QRDR mutations or PMQR genes"]] == "R"
+g <- g[!is.na(g$period) & g$truth %in% c("S", "R"), ]
+tab <- do.call(rbind, lapply(split(g, g$period), function(p) data.frame(
+  period = p$period[1],
+  missed_R = sum(p$truth == "R" & p[["prediction.QRDR mutations"]] == "S"),
+  missed_R_pmqr_only = sum(p$truth == "R" & p$pmqr_only),
+  S_isolates = sum(p$truth == "S"),
+  S_pmqr_only = sum(p$truth == "S" & p$pmqr_only))))
+print(tab, row.names = FALSE)
+```
+
+```{r ncbi-why-numbers, include = FALSE}
+late <- g[g$period == "2021 on" & g$truth == "R" &
+            g[["prediction.QRDR mutations"]] == "S", ]
+top2 <- sum(sort(table(late$bioproject), decreasing = TRUE)[1:2]) / nrow(late)
+n_proj_late <- length(unique(late$bioproject))
+early <- tab[tab$period == "to 2016", ]
+recent <- tab[tab$period == "2021 on", ]
+```
+
+Almost all isolates missed from 2021 on (`r recent$missed_R_pmqr_only` of
+`r recent$missed_R`) carry PMQR genes without a QRDR substitution, a genotype
+that usually gives low-level ciprofloxacin resistance. The same genotype was
+common among isolates labelled susceptible before 2017
+(`r early$S_pmqr_only` of `r early$S_isolates`) and rare among those labelled
+susceptible from 2021 on (`r recent$S_pmqr_only` of `r recent$S_isolates`).
+This is what lower breakpoints would produce: in 2019 CLSI lowered the
+ciprofloxacin breakpoints for Enterobacterales, reclassifying isolates with
+low-level resistance from susceptible to non-susceptible, and laboratories
+adopted the revision gradually [@humphries2019]. The data cannot confirm this,
+because the breakpoint version is not recorded, and the composition of studies
+also changed: `r n_proj_late` studies contribute the isolates missed from 2021
+on, and two of them contribute `r round(100 * top2)`% of the total. The safest
+conclusion is that the reference standard itself may have shifted, which is why
+`amr_provenance()` marks the breakpoint standard as an item the analyst must
+supply.
 
 ## Provenance
 
@@ -486,29 +655,57 @@ report says so rather than leaving the gap unstated.
 A simulation study quantified the two problems described in the introduction:
 how much a random split overstates performance on new lineages, and how often
 isolate-level and lineage-level bootstrap intervals contain the true
-performance on new lineages.
+performance on new lineages. A follow-up study then checked the conclusions for
+a realistic learner, for a susceptibility-testing metric, for larger numbers of
+test lineages and for the number of bootstrap replicates.
 
 ```{r sim-info, include = FALSE}
 info <- readLines("data/run_info.txt")
 reps <- sub(".*: ", "", grep("^Replicates per scenario", info, value = TRUE))
 B <- sub(".*: ", "", grep("^Bootstrap replicates", info, value = TRUE))
+ridge <- read.csv("data/ridge_optimism_summary.csv")
+rcell <- function(lsd, des, col) ridge[ridge$lineage_sd == lsd & ridge$design == des, col]
+ext <- read.csv("data/extension_summary.csv")
+ex <- ext[ext$study == "lineages", ]
+bc <- ext[ext$study == "bcheck", ]
+ex8 <- ex[ex$test_lineages == 8, ]
+bdiff <- max(abs(bc$coverage_lineage - ex8$coverage_lineage[match(paste(bc$predictor, bc$metric),
+                                                                  paste(ex8$predictor, ex8$metric))]))
+rng <- function(v) paste0(pct(min(v)), " to ", pct(max(v)))
+lin <- summ$design == "lineage"
+mk_rand <- summ$design == "random" & summ$predictor == "marker"
+ratio <- summ$mean_width_lineage[lin] / summ$mean_width_isolate[lin]
 ```
 
-**Design.** Each replicate called `amr_simulate()` with 40 development
-lineages of 25 isolates and 200 external lineages, whose performance serves as
-the true performance on new lineages. Resistance depended on a causal marker
-(log-odds effect 3) and a clonally inherited lineage effect whose standard
-deviation defined three scenarios: weak (0.5), moderate (1.5) and strong (2.5).
-The two predictors of Example 1 were evaluated under a random split (20% of
-isolates) and a lineage-held-out split (all isolates from 20% of lineages,
-that is 8 lineages). For each combination, optimism was defined as the
-internal test AUC minus the true AUC, and 95% percentile intervals were
-computed with `amr_bootstrap()`, resampling isolates and resampling lineages.
-There were `r reps` replicates per scenario and `r B` bootstrap replicates;
-each bootstrap was seeded separately, so results do not depend on the number
-of cores. The scripts are in the `simulation` folder of the source repository.
+**Estimand.** In every design the target is a predictor's performance on new
+lineages from the same population. It was estimated by the performance on 200
+external lineages (5,000 isolates) never used for training; a lineage bootstrap
+gives this estimate a standard error of about 0.013 for the AUC, small compared
+with the intervals being evaluated. The internal test set of a lineage-held-out
+design is a sample of new lineages and targets the same quantity; the internal
+test set of a random design does not.
 
-```{r optimism, echo = FALSE, out.width = "100%", fig.cap = "Optimism (internal test AUC minus AUC on new lineages) for each predictor, split design and strength of the lineage effect. Orange: random split; blue: lineage-held-out split. Boxes show the interquartile range and whiskers extend to 1.5 times the interquartile range."}
+**Design.** Each replicate called `amr_simulate()` with 40 development
+lineages of 25 isolates and 200 external lineages. Resistance depended on a
+causal marker (log-odds effect 3) and a clonally inherited lineage effect whose
+standard deviation defined three scenarios: weak (0.5), moderate (1.5) and
+strong (2.5). Three predictors were evaluated under a random split (20% of
+isolates) and a lineage-held-out split (all isolates from 20% of lineages, that
+is 8 lineages): the memorising and marker predictors of Example 1, and a
+realistic learner, a ridge logistic regression on the causal marker and 30
+accessory genes whose presence identifies lineages but has no causal effect.
+Like a genome-wide model, the ridge learner can use both the mechanism and
+spurious lineage associations. Optimism was defined as the internal test AUC
+minus the true AUC. For the memorising and marker predictors, 95% percentile
+intervals were also computed with `amr_bootstrap()`, resampling isolates and
+resampling lineages; the ridge learner's intervals were studied in the
+follow-up study. There were
+`r reps` replicates per scenario and `r B` bootstrap replicates; each bootstrap
+was seeded separately, so results do not depend on the number of cores. With
+200 replicates, the Monte Carlo standard error of a coverage estimate is 2 to
+3.5 percentage points.
+
+```{r optimism, echo = FALSE, out.width = "100%", fig.cap = "Optimism (internal test AUC minus AUC on new lineages) of the memorising and marker predictors for each split design and strength of the lineage effect. Orange: random split; blue: lineage-held-out split. Boxes show the interquartile range and whiskers extend to 1.5 times the interquartile range."}
 knitr::include_graphics("figures/fig_optimism.png")
 ```
 
@@ -520,29 +717,128 @@ in the three scenarios (Figure \@ref(fig:optimism)). A predictor with no
 ability to generalise (true AUC about 0.50) thus looked like a useful one,
 with mean internal AUCs between
 `r f2(cell(0.5, "knn", "random", "mean_internal_auc"))` and
-`r f2(cell(2.5, "knn", "random", "mean_internal_auc"))`. The lineage-held-out
-split removed the bias (mean optimism between
-`r signed(min(summ$mean_optimism[summ$design == "lineage"]))` and
-`r signed(max(summ$mean_optimism[summ$design == "lineage"]))` for both
-predictors), at the price of noisier estimates from only 8 test lineages. The
-marker predictor was unbiased under both designs.
+`r f2(cell(2.5, "knn", "random", "mean_internal_auc"))`. The problem is not
+confined to an extreme predictor: the ridge learner, which does learn the
+mechanism, was optimistic by
+`r signed(rcell(0.5, "random", "mean_optimism"))`,
+`r signed(rcell(1.5, "random", "mean_optimism"))` and
+`r signed(rcell(2.5, "random", "mean_optimism"))` (Monte Carlo standard errors
+below 0.01), because the random split rewards its spurious lineage
+associations. The lineage-held-out split removed the bias for all three
+predictors (mean optimism between
+`r signed(min(c(summ$mean_optimism[lin], ridge$mean_optimism[ridge$design == "lineage"])))`
+and
+`r signed(max(c(summ$mean_optimism[lin], ridge$mean_optimism[ridge$design == "lineage"])))`),
+at the price of noisier estimates from only 8 test lineages. The marker
+predictor was unbiased under both designs.
 
-```{r coverage, echo = FALSE, out.width = "100%", fig.cap = "Coverage of the true AUC on new lineages by 95\\% bootstrap intervals under the lineage-held-out design. Orange: resampling isolates; blue: resampling lineages. The dashed line marks the nominal 95\\%."}
+```{r coverage, echo = FALSE, out.width = "100%", fig.cap = "Coverage of the true AUC on new lineages by 95\\% bootstrap intervals under the lineage-held-out design, for the memorising and marker predictors. Orange: resampling isolates; blue: resampling lineages. The dashed line marks the nominal 95\\%."}
 knitr::include_graphics("figures/fig_coverage.png")
 ```
 
-**Coverage.** Coverage is summarised for the lineage-held-out design, because
-under the random design the internal test set does not target performance on
-new lineages, so low coverage there reflects optimism as much as interval
-width. Intervals that resampled isolates contained the true AUC in only
-`r pct(min(summ$coverage_isolate_bootstrap[summ$design == "lineage"]))` to
-`r pct(max(summ$coverage_isolate_bootstrap[summ$design == "lineage"]))` of
-replicates (Figure \@ref(fig:coverage)). Intervals that resampled lineages
-reached `r pct(min(summ$coverage_lineage_bootstrap[summ$design == "lineage"]))`
-to `r pct(max(summ$coverage_lineage_bootstrap[summ$design == "lineage"]))`;
-their remaining shortfall from 95% reflects having only 8 independent test
-lineages, which is why `amr_bootstrap()` warns when there are fewer than 20
-groups.
+**Coverage.** Coverage is summarised for the lineage-held-out design, whose
+internal test set targets performance on new lineages. Intervals that resampled
+isolates contained the true AUC in only `r rng(summ$coverage_isolate_bootstrap[lin])`
+of replicates (Figure \@ref(fig:coverage)); intervals that resampled lineages,
+which were `r formatC(min(ratio), digits = 1, format = "f")` to
+`r formatC(max(ratio), digits = 1, format = "f")` times as wide, reached
+`r rng(summ$coverage_lineage_bootstrap[lin])`. Isolate intervals also fail
+when the point estimate is unbiased: for the marker predictor under the random
+split, they covered the truth in `r rng(summ$coverage_isolate_bootstrap[mk_rand])`
+of replicates, against `r rng(summ$coverage_lineage_bootstrap[mk_rand])` for
+lineage intervals.
+
+**Follow-up study.** In the moderate scenario, lineage-held-out designs with 40,
+100 and 250 development lineages gave 8, 20 and 50 test lineages. All three
+predictors were evaluated by the AUC and by the very major error rate at a
+probability threshold of 0.5, with 200 replicates per setting; the 8-lineage
+setting was repeated with 1,000 bootstrap replicates instead of 200. All
+predictors were unbiased on new lineages (mean error within
+$\pm$`r formatC(max(abs(ex$mean_error)), digits = 2, format = "f")` for both
+metrics). Figure \@ref(fig:extension) shows coverage. Isolate intervals
+fell short at every number of test lineages, covering the true AUC in
+`r rng(ex$coverage_isolate[ex$metric == "roc_auc"])` of replicates and the true
+very major error rate in
+`r rng(ex$coverage_isolate[ex$metric == "very_major_error"])`: their width
+shrinks with the number of isolates, while the uncertainty about new lineages
+shrinks only with the number of lineages. Lineage intervals came much closer to
+the nominal level but did not reach it. For the AUC their coverage was
+`r rng(ex$coverage_lineage[ex$metric == "roc_auc"])` with 8, 20 and 50 test
+lineages alike; for the very major error rate it was
+`r rng(ex$coverage_lineage[ex$metric == "very_major_error"])`, improving with
+more lineages for two of the three predictors. The shortfall is therefore not
+explained by the number of lineages alone; likely contributors are the known
+tendency of percentile intervals to be somewhat narrow at moderate sample sizes
+and the error in the estimate of the truth. Using 1,000 bootstrap replicates
+instead of 200 changed coverage by at most `r round(100 * bdiff, 1)` percentage
+points, within Monte Carlo error.
+
+```{r extension, echo = FALSE, fig.width = 8, fig.height = 5, fig.cap = "Coverage of the true performance on new lineages by 95\\% bootstrap intervals in the follow-up study, by number of test lineages, for the AUC (top) and the very major error rate (VME, bottom). Orange: resampling isolates; blue: resampling lineages. Bars show $\\pm 2$ Monte Carlo standard errors; the dashed line marks the nominal 95\\%."}
+cols <- c(isolate = "#eb6834", lineage = "#2a78d6")
+op <- par(mfrow = c(2, 3), mar = c(3.6, 3.6, 2.2, 0.6), mgp = c(2.2, 0.6, 0),
+          cex = 0.8, las = 1)
+labs <- c(knn = "memorising", marker = "marker", ridge = "ridge")
+for (m in c("roc_auc", "very_major_error")) {
+  for (p in c("knn", "marker", "ridge")) {
+    d <- ex[ex$metric == m & ex$predictor == p, ]
+    d <- d[order(d$test_lineages), ]
+    xs <- seq_along(d$test_lineages)
+    plot(NA, xlim = c(0.7, 3.3), ylim = c(0, 1), xaxt = "n", bty = "l",
+         xlab = "Test lineages", ylab = "Coverage",
+         main = paste0(labs[p], ": ", if (m == "roc_auc") "AUC" else "VME"))
+    axis(1, at = xs, labels = d$test_lineages)
+    abline(h = 0.95, lty = 2, col = "grey40")
+    for (k in c("isolate", "lineage")) {
+      cv <- d[[paste0("coverage_", k)]]; se <- d[[paste0("mcse_", k)]]
+      off <- if (k == "isolate") -0.06 else 0.06
+      arrows(xs + off, cv - 2 * se, xs + off, cv + 2 * se, angle = 90, code = 3,
+             length = 0.02, col = cols[k])
+      lines(xs + off, cv, col = cols[k], lwd = 2)
+      points(xs + off, cv, pch = 19, col = cols[k])
+    }
+  }
+}
+par(op)
+```
+
+Two practical conclusions follow. Isolate-level intervals should not be
+reported for performance on new strains, whatever the sample size. Lineage
+intervals are much better but slightly optimistic, so with tens of lineages
+they are better read as approximately 90% intervals; the `min_groups = 20`
+warning in `amr_bootstrap()` marks where intervals become unstable, not where
+they become exact.
+
+# Software validation and performance
+
+```{r validation, include = FALSE}
+val_file <- "data/validation.csv"
+val <- if (file.exists(val_file)) read.csv(val_file) else NULL
+val_n <- if (is.null(val)) NA else nrow(val)
+val_models <- if (is.null(val)) NA else length(unique(val$model))
+val_max <- if (is.null(val)) NA else signif(max(val$abs_difference), 2)
+```
+
+The package has 98 unit tests (\CRANpkg{testthat}). Most compare results with
+values calculated by hand or with base R: the Wilson and Clopper--Pearson
+intervals with `prop.test()` and `binom.test()`; the confusion-table metrics,
+error rates and calibration statistics with hand calculations; and the fast
+metric code used inside `amr_bootstrap()` with `amr_metrics()`. In addition,
+the script `validation.R`, included with this article, compares
+\CRANpkg{AMRvalid} with independent implementations on simulated predictions:
+ROC-AUC and its DeLong interval with \CRANpkg{pROC}, and sensitivity,
+specificity, predictive values, F1 score, Matthews correlation coefficient,
+accuracy, Brier score and log loss with \CRANpkg{yardstick}. Across
+`r val_n` values for `r val_models` predictors, the largest absolute
+difference was `r val_max`. The package passes `R CMD check` on Linux, macOS
+and Windows in continuous integration.
+
+Speed is not a bottleneck for typical collections. On a two-core cloud
+machine, importing 100,000 prediction rows took 1.6 seconds and evaluating
+them in 20 strata 11 seconds, and a cluster bootstrap with 1,000 replicates on
+a stratum of 5,078 isolates took 1.6 seconds. The package does not yet read
+the output files of AMRFinderPlus or ResFinder directly; predictions are passed
+as a data frame. Development follows semantic versioning, with deprecation
+before any removal, and issues are tracked on GitHub.
 
 # Summary
 
@@ -551,8 +847,9 @@ and antimicrobial, in the terms used by both machine-learning researchers and
 clinical microbiologists, and makes the population structure of bacterial
 isolates part of the evaluation rather than an afterthought. The examples and
 the simulation study show why this matters: a random split can make a
-predictor that has only memorised lineages look useful, and intervals that
-treat related isolates as independent can be far too narrow.
+predictor that has only memorised lineages look useful and flatters realistic
+learners too, intervals that treat related isolates as independent are far too
+narrow, and even lineage-level intervals are slightly optimistic.
 
 The package has limitations. It evaluates predictions but cannot detect leakage
 that happened upstream, for example feature selection or tuning on the full
@@ -560,17 +857,20 @@ dataset; `amr_validate_splits()` checks only the metadata it is given, and says
 so. Its conclusions about population structure depend on the lineage labels,
 clusters and distances supplied by the user. The reference phenotypes
 themselves are imperfect, particularly when they come from different
-laboratories and breakpoint versions, as in the public example. Planned work
-includes support for multiple breakpoint versions and further reporting
-formats.
+laboratories and breakpoint versions, and as the public example shows, the
+reference standard can itself drift over time. Planned work includes a STARD
+mapping for the provenance table, importers for the output of common
+genotype-based predictors, and support for multiple breakpoint versions.
 
 # Computational details
 
 The results in this article were obtained with R `r getRversion()` [@rcore2026] and
 \CRANpkg{AMRvalid} `r packageVersion("AMRvalid")`, which depends on
-\CRANpkg{AMR} `r packageVersion("AMR")`. The package is available from CRAN
-at <https://CRAN.R-project.org/package=AMRvalid>, with source code, the
-simulation scripts and the data preparation script at
+\CRANpkg{AMR} `r packageVersion("AMR")`. The simulation studies were run with
+\CRANpkg{AMRvalid} 1.0.0 on a two-core Linux machine; the main study took
+about 16 minutes and the follow-up studies about 37 minutes. The package is
+available from CRAN at <https://CRAN.R-project.org/package=AMRvalid>, with
+source code, the simulation scripts and the data preparation script at
 <https://github.com/omarfaruqe/AMRvalid>.
 
 # Acknowledgements
@@ -578,10 +878,16 @@ simulation scripts and the data preparation script at
 The authors thank the laboratories that submitted genomes and antibiograms to
 NCBI Pathogen Detection. This work received no specific funding.
 
+Author contributions (CRediT): M. O. Faruqe: conceptualization, methodology,
+software, formal analysis, data curation, visualization, writing (original
+draft), writing (review and editing). M. H. Kabir: supervision, validation.
+Both authors read and approved the final manuscript.
+
 The package code, documentation and this article were developed with the
 assistance of an AI model (Claude, Anthropic). M. O. Faruqe designed the
-package, directed and reviewed all code and text, and ran the analyses. Both
-authors reviewed the article and take full responsibility for its content.
+package, directed and reviewed all code and text, and ran the analyses;
+M. H. Kabir validated the results. The authors take full responsibility for
+the content.
 
 ```{=latex}
 % End of the article body. rjtools::initial_check_article() spell-checks the

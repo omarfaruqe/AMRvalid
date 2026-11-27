@@ -3,3 +3,5 @@ AMR
 knitr
 rmarkdown
 rjtools
+pROC
+yardstick
