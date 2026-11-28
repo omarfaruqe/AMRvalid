@@ -73,8 +73,11 @@ bacterial isolates are not independent. Isolates from the same lineage share
 most of their genome and often their resistance phenotype, and public
 collections over-represent outbreaks. A predictor can then score well by
 recognising lineages rather than resistance mechanisms. In one large
-*Escherichia coli* study, population structure alone gave an average accuracy
-of 0.79 [@moradigaravand2018], and performance of machine-learning
+*Escherichia coli* study, population structure alone, without any information
+on resistance genes, gave an average prediction accuracy of 0.79 across
+antibiotics [@moradigaravand2018]; much of the apparent accuracy of a
+genome-based model can therefore come from recognising lineages rather than
+resistance mechanisms. Performance of machine-learning
 susceptibility predictions has been shown to vary by drug, dataset and species
 [@hicks2019]. When test isolates have close relatives in the training data, a
 random train/test split measures recognition of familiar lineages, not
@@ -300,9 +303,12 @@ and which are still the analyst's responsibility.
 
 # Example 1: simulated data with a known truth
 
-`amr_simulate()` generates isolates in lineages, in which resistance depends
-on a causal marker and on a clonally inherited lineage effect that the marker
-does not explain. It applies two fixed predictors: `knn` predicts from the
+`amr_simulate()` generates isolates in lineages. Each lineage has a random
+position in a two-dimensional genome space (a square of side 1,000), and its
+isolates lie close to that position (standard deviation 5), so isolates of the
+same lineage are near each other and genomic distance is the Euclidean
+distance between positions. Resistance depends on a causal marker and on a
+clonally inherited lineage effect that the marker does not explain. It applies two fixed predictors: `knn` predicts from the
 five genomically nearest training isolates, so it can memorise lineages, and
 `marker` predicts from the marker alone, so it learns the mechanism. Each is
 evaluated under a random split and a lineage-held-out split, and on external
@@ -329,8 +335,8 @@ auc <- reshape(auc, idvar = "model_id", timevar = "dataset_id",
                direction = "wide")
 names(auc) <- c("model", "external", "internal")
 auc$optimism <- auc$internal - auc$external
-print(auc[, c("model", "internal", "external", "optimism")], digits = 2,
-      row.names = FALSE)
+auc[, -1] <- round(auc[, -1], 3)
+print(auc[, c("model", "internal", "external", "optimism")], row.names = FALSE)
 ```
 
 ```{r sim-numbers, include = FALSE}
@@ -353,8 +359,9 @@ knn$dataset_id <- "all test isolates"
 d <- amr_distance_eval(knn, distances = sim$distances,
                        train_manifest = sim$train_manifest,
                        bands = c(0, 20, 100, Inf))
-print(d$trend[, c("model", "effect", "lower", "upper")], digits = 2,
-      row.names = FALSE)
+tr_out <- d$trend[, c("model", "effect", "lower", "upper")]
+tr_out[, 2:4] <- round(tr_out[, 2:4], 3)
+print(tr_out, row.names = FALSE)
 ```
 
 ```{r distance-numbers, include = FALSE}
@@ -362,7 +369,17 @@ tr <- d$trend
 ```
 
 ```{r distance, echo = FALSE, fig.width = 7, fig.height = 4.2, fig.cap = "ROC-AUC of the memorising predictor by distance from each test isolate to its nearest training isolate, with 95\\% DeLong intervals. Distances are in the simulator's arbitrary units; isolates whose lineage is in training lie within 20 units of a training isolate and are predicted well, while isolates from other lineages are predicted at chance level (dashed line)."}
-plot(d)
+bb <- d$by_band[d$by_band$metric == "roc_auc", ]
+xs <- seq_len(nrow(bb))
+op <- par(mar = c(4, 4.2, 1, 1), las = 1)
+plot(xs, bb$estimate, ylim = c(0, 1), xlim = c(0.6, max(xs) + 0.4), xaxt = "n",
+     type = "b", pch = 19, lwd = 2, col = "#2a78d6", bty = "l",
+     xlab = "Distance to nearest training isolate", ylab = "ROC-AUC")
+axis(1, at = xs, labels = as.character(bb$band))
+arrows(xs, bb$lower, xs, bb$upper, angle = 90, code = 3, length = 0.04,
+       lwd = 2, col = "#2a78d6")
+abline(h = 0.5, lty = 2, col = "grey50")
+par(op)
 ```
 
 Isolates with a relative from the same lineage in training are predicted
@@ -383,7 +400,9 @@ ci <- function(unit) {
   b <- as.data.frame(amr_bootstrap(ext, resample_by = unit, B = 500, seed = 1))
   b[b$metric == "roc_auc", c("estimate", "lower", "upper", "n_groups")]
 }
-print(rbind(isolate = ci("isolate_id"), lineage = ci("lineage")), digits = 3)
+boot_ci <- rbind(isolate = ci("isolate_id"), lineage = ci("lineage"))
+boot_ci[, 1:3] <- round(boot_ci[, 1:3], 3)
+boot_ci
 ```
 
 The lineage interval is wider because 450 related isolates carry the
@@ -399,8 +418,9 @@ because it averages over lineage effects it cannot see:
 cal <- amr_calibration(x[x$dataset_id == "external" &
                          x$model_id %in% c("knn/random", "marker/random"), ],
                        bins = 10)
-print(cal$summary[, c("model_id", "intercept", "slope", "ece")], digits = 2,
-      row.names = FALSE)
+cs <- cal$summary[, c("model_id", "intercept", "slope", "ece")]
+cs[, 2:4] <- round(cs[, 2:4], 3)
+print(cs, row.names = FALSE)
 ```
 
 ```{r calibration, echo = FALSE, fig.width = 8, fig.height = 4, fig.cap = "Calibration on the external lineages of the memorising (left) and marker (right) predictors, trained on the random split: binned observed proportions with 95\\% Wilson intervals against predicted probability. The dashed line marks perfect calibration."}
@@ -454,7 +474,9 @@ forms by single-linkage clustering at 50 SNPs [@ncbipd], the largest holding
 `r max_cluster` isolates. The remaining
 `r format(nrow(u) - n_clustered, big.mark = ",")` isolates are in no cluster;
 below they are treated as their own groups, which assumes they are unrelated to
-each other. Evaluation per predictor
+each other. The cluster of each isolate is stored in the `genomic_cluster`
+column, which the functions below use; the text calls these groups SNP
+clusters and reserves "lineage" for the simulated data. Evaluation per predictor
 (Table \@ref(tab:ncbi-eval) and Figure \@ref(fig:ncbi-plot)) shows the
 expected trade-off: the broader rule for
 each antimicrobial lowers very major errors and raises major errors.
@@ -563,8 +585,10 @@ pc[, 2:4] <- round(pc[, 2:4], 3)
 print(pc, row.names = FALSE)
 ```
 
-The broader rule lowers the very major error rate and raises the major error
-rate by a similar amount, leaving accuracy unchanged; the exact McNemar test
+The comparison uses the 1,134 meropenem isolates with a susceptible or
+resistant reference result; the 49 intermediate isolates are excluded, as in
+the binary metrics. The broader rule lowers the very major error rate and
+raises the major error rate by a similar amount, leaving accuracy unchanged; the exact McNemar test
 for accuracy gives p = `r formatC(mcn, digits = 2, format = "f")`. Which rule is preferable
 depends on which error matters more in practice, which is a clinical rather
 than a statistical decision.
