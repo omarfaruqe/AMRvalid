@@ -489,9 +489,16 @@ tab$value <- sprintf("%.3f (%.2f, %.2f)", tab$estimate, tab$lower, tab$upper)
 wide <- reshape(tab[, c("model_id", "metric", "value")], idvar = "model_id",
                 timevar = "metric", direction = "wide")
 wide <- wide[, c("model_id", paste0("value.", key))]
+short <- c("carbapenemase genes" = "Carbapenemase",
+           "carbapenemase or porin + ESBL/AmpC" = "Carb. or porin",
+           "QRDR mutations" = "QRDR", "QRDR mutations or PMQR genes" = "QRDR or PMQR")
+wide$model_id <- short[wide$model_id]
 names(wide) <- c("Rule", "Sensitivity", "Specificity", "VME", "ME")
 knitr::kable(wide, row.names = FALSE, booktabs = TRUE,
-             caption = "Performance of the four rules, with 95% Wilson intervals.")
+             caption = paste("Performance of the four rules, with 95% Wilson intervals.",
+                             "Carb. or porin: carbapenemase gene, or porin mutation with an",
+                             "ESBL or AmpC gene; QRDR or PMQR: QRDR substitution or PMQR gene;",
+                             "VME, ME: very major and major error rates."))
 ```
 
 ```{r ncbi-plot, echo = FALSE, fig.width = 6.5, fig.height = 5, out.width = "100%", fig.cap = "Sensitivity and specificity of the four rules with 95\\% Wilson intervals, one row per antimicrobial and rule, as drawn by the package's plot method."}
