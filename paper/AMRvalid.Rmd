@@ -1,6 +1,6 @@
 ---
 title: "AMRvalid: Population-Aware Evaluation of Antimicrobial Resistance Predictions in R"
-date: "2026-11-25"
+date: "2026-11-27"
 abstract: >
   Genome-based predictions of antimicrobial resistance are usually validated
   on collections of related bacterial isolates, which can make performance
