@@ -1,0 +1,277 @@
+---
+title: "Random splits overstate the performance of genome-based antimicrobial resistance prediction: a population-aware evaluation framework and the AMRvalid R package"
+output:
+  rmarkdown::word_document:
+    reference_docx: reference.docx
+bibliography: references.bib
+csl: microbiology-society.csl
+link-citations: false
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+library(AMRvalid)
+
+# Results shared with the R Journal version, in ../paper/data
+summ  <- read.csv("../paper/data/summary.csv")
+ridge <- read.csv("../paper/data/ridge_optimism_summary.csv")
+ext   <- read.csv("../paper/data/extension_summary.csv")
+ex    <- ext[ext$study == "lineages", ]
+
+pct <- function(v) paste0(floor(100 * v + 0.5 + 1e-9), "%")
+pcn <- function(v) floor(100 * v + 0.5 + 1e-9)
+f2  <- function(v) formatC(v, digits = 2, format = "f")
+rng <- function(v) paste0(pct(min(v)), " to ", pct(max(v)))
+
+knn_opt   <- max(summ$mean_optimism[summ$predictor == "knn" & summ$design == "random"])
+ridge_opt <- max(ridge$mean_optimism[ridge$design == "random"])
+cov_iso_auc <- ex$coverage_isolate[ex$metric == "roc_auc"]
+cov_lin_auc <- ex$coverage_lineage[ex$metric == "roc_auc"]
+cov_lin_vme <- ex$coverage_lineage[ex$metric == "very_major_error"]
+cov_iso_vme <- ex$coverage_isolate[ex$metric == "very_major_error"]
+
+# NCBI Pathogen Detection example data
+d <- amr_example_data()
+x <- amr_import_predictions(d)
+n_iso <- length(unique(d$isolate_id))
+n_proj <- length(unique(d$bioproject))
+x$period <- cut(d$collection_year, c(-Inf, 2016, 2020, Inf),
+                labels = c("to 2016", "2017-2020", "2021 on"))
+bp <- as.data.frame(amr_evaluate(x, by = "period"))
+vme_q <- bp[bp$metric == "very_major_error" & bp$model_id == "QRDR mutations", ]
+vme_early <- vme_q$estimate[vme_q$period == "to 2016"]
+vme_late  <- vme_q$estimate[vme_q$period == "2021 on"]
+cip <- d[d$drug == "ciprofloxacin", ]
+g <- reshape(cip[, c("isolate_id", "truth", "collection_year", "model_id", "prediction")],
+             idvar = c("isolate_id", "truth", "collection_year"),
+             timevar = "model_id", direction = "wide")
+late <- g[!is.na(g$collection_year) & g$collection_year >= 2021 & g$truth == "R" &
+            g[["prediction.QRDR mutations"]] == "S", ]
+n_missed <- nrow(late)
+n_missed_pmqr <- sum(late[["prediction.QRDR mutations or PMQR genes"]] == "R")
+fmt <- function(n) format(n, big.mark = ",")
+```
+
+Md Omar Faruqe^1^ and Md. Humayun Kabir^1,\*^
+
+^1^ Department of Computer Science and Engineering, University of Rajshahi, Rajshahi 6205, Bangladesh
+
+\*Corresponding author: Md. Humayun Kabir, hkj_cse@ru.ac.bd
+
+ORCID: Md Omar Faruqe, 0000-0002-1226-7226 (faruqe@ru.ac.bd); Md. Humayun Kabir, 0000-0002-2640-2361
+
+**Keywords:** antimicrobial resistance; whole-genome sequencing; resistance prediction; population structure; validation; breakpoints
+
+**Repositories:** source code and simulation scripts at https://github.com/omarfaruqe/AMRvalid; archived release at https://doi.org/10.5281/zenodo.24151080
+
+# Abstract
+
+Whole-genome sequencing is increasingly used to predict antimicrobial
+resistance, and published evaluations often report high agreement with
+laboratory susceptibility testing. Two features of bacterial data can make
+such figures misleading. Isolates of the same lineage share most of their
+genome and often their phenotype, so a predictor evaluated on a random split
+of related isolates can score well by recognising lineages rather than
+resistance mechanisms. And the laboratory reference standard can itself
+change when clinical breakpoints are revised. We quantified both effects and
+developed AMRvalid, an open-source R package that evaluates resistance
+predictions made by other tools against phenotypic reference results, in the
+terms of both machine learning and susceptibility testing, while accounting
+for population structure. In a simulation study, a random split overstated
+the area under the receiver operating characteristic curve on new lineages by
+up to `r f2(knn_opt)` for a predictor that memorised lineages, and by up to
+`r f2(ridge_opt)` for a penalised logistic regression that also learned the
+causal resistance marker. With 8 to 50 test lineages, bootstrap intervals
+that resampled isolates contained the true performance on new lineages in
+only
+`r rng(c(cov_iso_auc, cov_iso_vme))` of replicates, against
+`r rng(c(cov_lin_auc, cov_lin_vme))` for intervals that resampled lineages.
+In `r fmt(n_iso)` *Klebsiella pneumoniae* isolates with public antibiograms,
+counting each SNP cluster once raised the very major error rate of all four
+genotype rules evaluated. For a rule based on quinolone
+resistance-determining region substitutions, the very major error rate for
+ciprofloxacin rose from `r pct(vme_early)` in isolates collected up to 2016 to
+`r pct(vme_late)` in those collected from 2021 on; `r n_missed_pmqr` of the
+`r n_missed` recent misses carried plasmid-mediated quinolone resistance
+genes alone, a pattern consistent with the 2019 lowering of ciprofloxacin
+breakpoints rather than with a change in the predictor. Evaluations of
+genome-based resistance prediction should hold out lineages, report
+cluster-aware uncertainty and record the breakpoint version of the reference
+results.
+
+# Impact statement
+
+Genome-based prediction of antimicrobial resistance is moving from research
+towards surveillance and clinical use, and decisions about its readiness rest
+on reported agreement with laboratory testing. This study shows how that
+agreement can be misread. Splitting related isolates at random between
+training and test sets rewards a predictor for recognising lineages, so
+performance on new strains is overstated, and treating related isolates as
+independent produces 95% confidence intervals that miss the truth in
+`r pct(1 - max(c(cov_iso_auc, cov_iso_vme)))` to `r pct(1 - min(c(cov_iso_auc, cov_iso_vme)))` of cases. Separately, revisions of clinical breakpoints can change the
+reference phenotype of the same genotype over time, so a stable predictor can
+appear to deteriorate. We quantify both effects, show them in public
+*K. pneumoniae* data, and provide a free tool, AMRvalid, that lets authors,
+reviewers and surveillance laboratories check a validation design, obtain
+lineage-aware uncertainty, report the error categories used for
+susceptibility tests and document what an evaluation leaves unresolved. The
+recommendations apply to any genotype-to-phenotype predictor, whether
+rule-based or machine-learned.
+
+# Data summary
+
+1. The AMRvalid R package, version 1.0.0, is available from CRAN
+   (https://CRAN.R-project.org/package=AMRvalid), with source code at
+   https://github.com/omarfaruqe/AMRvalid and an archived release at
+   https://doi.org/10.5281/zenodo.24151080.
+2. The *K. pneumoniae* case-study data were derived from NCBI Pathogen
+   Detection, analysis version PDG000000012.2568
+   (https://www.ncbi.nlm.nih.gov/pathogens/). The derived dataset, with the
+   BioSample and BioProject accession of every isolate, is distributed with the
+   package as `amr_example_data()`, and the script that rebuilds it from the
+   public files is in the source repository (`data-raw/`).
+3. The simulation scripts, their outputs and the code that produced every
+   figure and table in this article are in the source repository
+   (`simulation/` and `paper-mgen/`).
+4. No new sequence data were generated.
+
+# Introduction
+
+Predicting antimicrobial resistance (AMR) from bacterial genome sequences is
+now feasible at scale. Rule-based tools such as AMRFinderPlus
+[@feldgarden2021], ResFinder [@bortolaia2020] and Kleborate [@lam2021]
+detect known resistance determinants and translate them into predicted
+phenotypes, and machine-learning models increasingly learn the relationship
+from collections of genomes with laboratory results [@kim2022; @hicks2019].
+Before such predictions inform treatment or surveillance, they must be shown
+to agree with phenotypic susceptibility testing. The EUCAST subcommittee on
+whole-genome sequencing for susceptibility testing found the published
+evidence for genotype-based prediction poor and called for agreed principles
+and minimum performance standards for its evaluation [@ellington2017]. How
+such evaluations are designed therefore matters as much as the predictors
+themselves.
+
+The first difficulty is population structure. Bacterial populations are
+strongly clonal: *K. pneumoniae*, for example, comprises hundreds of
+deep-branching lineages, and much of its resistance burden is concentrated in
+a few globally distributed clones [@wyres2020]. Isolates of one lineage share
+most of their genome and often their phenotype, so genotype and phenotype are
+associated through lineage as well as through causal mechanisms
+[@earle2016]. In a large *Escherichia coli* collection, population structure
+alone, without information on resistance genes, predicted resistance with an
+average accuracy of 0.79 across antibiotics [@moradigaravand2018]. When an
+evaluation splits isolates at random between training and test sets, close
+relatives fall on both sides, and the test measures how well the predictor
+recognises familiar lineages rather than how it will perform on new strains,
+a problem recognised for structured data in other fields [@roberts2017]. The
+same dependence makes confidence intervals that treat isolates as independent
+too narrow [@field2007]. Public collections compound the problem, because
+they over-represent outbreaks and surveillance of resistant clones.
+
+The second difficulty is that the reference standard is not fixed.
+Phenotypes in public databases come from many laboratories, methods and
+breakpoint versions, which the metadata often do not record. Breakpoints are
+revised as evidence accumulates; in 2019, for example, CLSI lowered the
+ciprofloxacin breakpoints for Enterobacterales, and laboratories adopted the
+revision gradually [@humphries2019]. Isolates with the same genotype can then
+be labelled susceptible in one year and non-susceptible in a later one, and
+a predictor that has not changed can appear to deteriorate, or to improve,
+depending on when its test isolates were collected.
+
+A third difficulty is one of vocabulary. Machine-learning studies report
+sensitivity, specificity and the area under the receiver operating
+characteristic curve (AUC). Clinical microbiology evaluates susceptibility
+tests by categorical agreement and by very major errors (resistant isolates
+called susceptible) and major errors (susceptible isolates called resistant),
+each with its own denominator [@fda2009], and evaluates minimum inhibitory
+concentrations by essential agreement and bias [@iso20776]. A prediction that
+looks acceptable in one vocabulary can be unacceptable in the other, and many
+evaluations report only one. Reporting guidelines for diagnostic accuracy
+studies (STARD 2015) [@bossuyt2015] and for prediction models (TRIPOD+AI)
+[@collins2024] ask for an explicit description of the reference standard, the
+validation design and the uncertainty, which many evaluations do not provide.
+
+General-purpose software covers parts of this task. Grouped
+cross-validation, for example scikit-learn's `GroupKFold` [@pedregosa2011],
+supports lineage-aware model development, and R packages such as pROC
+[@robin2011] and yardstick [@yardstick] compute classification metrics.
+None of these, however, evaluates predictions that already exist, often made
+by someone else, against the isolates' lineages, reports the error categories
+used for susceptibility tests, or gives intervals that resample lineages
+rather than isolates.
+
+In this study we quantify how much these problems distort reported
+performance and provide a tool to address them. First, a simulation study
+with a known truth measures the optimism of random splits, for a predictor
+that memorises lineages and for a realistic penalised regression, and the
+coverage of isolate-level and lineage-level bootstrap intervals. Second, an
+analysis of `r fmt(n_iso)` *K. pneumoniae* isolates from `r n_proj` public
+studies shows the effect of clonal clusters on four genotype rules for
+meropenem and ciprofloxacin, and a change in ciprofloxacin performance over
+time that is consistent with the 2019 breakpoint revision. Third, we describe
+AMRvalid, an R package that implements the evaluation framework used
+throughout. We end with recommendations for the design and reporting of
+evaluations of genome-based AMR prediction.
+
+# Methods
+
+*[To be adapted from the R Journal version. Planned subsections:
+(1) Evaluation framework: metrics and their denominators, intermediate
+results, split checks, distance to training, cluster bootstrap, cluster
+weighting, provenance (from "Design"). (2) Implementation: one paragraph and a
+table of functions; code moves to the supplementary material.
+(3) Simulation design: main and follow-up studies (from "Simulation study").
+(4) Case-study data: NCBI Pathogen Detection snapshot, the four genotype
+rules, SNP clusters (from "Example 2"). (5) Software validation against pROC
+and yardstick.]*
+
+# Results
+
+*[Planned subsections, each headed by its finding: (1) Random splits reward
+recognition of lineages (optimism figure). (2) Isolate-level intervals
+undercover; lineage-level intervals approach the nominal level (coverage
+figures). (3) Clonal clusters flatter isolate-level performance in public
+K. pneumoniae data (four-rule table, cluster weighting, handling of
+intermediate results). (4) A change in ciprofloxacin performance over time
+consistent with a breakpoint revision. (5) AMRvalid agrees with independent
+implementations.]*
+
+# Discussion
+
+*[Planned: summary of findings; a reporting checklist for authors and
+reviewers; comparison with existing practice; limitations (simulation
+assumptions, a single species, two studies contributing most of the recent
+misses, unrecorded breakpoint versions); future work.]*
+
+# Funding information
+
+This work received no specific grant from any funding agency.
+
+# Author contributions
+
+M. O. Faruqe: conceptualization, methodology, software, formal analysis,
+data curation, visualization, writing (original draft), writing (review and
+editing). M. H. Kabir: supervision, validation. Both authors read and
+approved the final manuscript.
+
+The package code, documentation and this article were developed with the
+assistance of an AI model (Claude, Anthropic). M. O. Faruqe designed the
+package, directed and reviewed all code and text, and ran the analyses;
+M. H. Kabir validated the results. The authors take full responsibility for
+the content.
+
+# Conflicts of interest
+
+The authors declare that there are no conflicts of interest.
+
+# Ethical statement
+
+This study used only publicly available, de-identified bacterial genome and
+susceptibility data; no ethical approval was required.
+
+# Acknowledgements
+
+The authors thank the laboratories that submitted genomes and antibiograms to
+NCBI Pathogen Detection.
+
+# References
