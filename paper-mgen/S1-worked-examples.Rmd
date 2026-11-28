@@ -1,0 +1,258 @@
+---
+title: "Supplementary Material S1. Worked examples with AMRvalid"
+subtitle: "Random splits overstate the performance of genome-based antimicrobial resistance prediction: a population-aware evaluation framework and the AMRvalid R package"
+output:
+  rmarkdown::word_document:
+    reference_docx: reference.docx
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                      comment = "#>", fig.width = 7, fig.height = 4, dpi = 300)
+options(width = 80)
+```
+
+Md Omar Faruqe and Md. Humayun Kabir
+
+This supplement shows the R code behind the analyses in the main text, so that
+readers can apply the same evaluation to their own predictions. It uses
+AMRvalid `r packageVersion("AMRvalid")`, installed from CRAN with
+`install.packages("AMRvalid")`. Each example runs in a few seconds.
+
+```{r load}
+library(AMRvalid)
+```
+
+# S1.1 Input format
+
+AMRvalid evaluates predictions made elsewhere. The input is a data frame with
+one row per isolate, antimicrobial and predictor, holding at least an isolate
+identifier, the species, the antimicrobial, the reference phenotype (`truth`)
+and the prediction, as a binary call, a probability, a predicted category or a
+predicted MIC. Optional columns identify the predictor (`model_id`), the dataset,
+the train/test partition, and grouping variables such as `lineage`,
+`genomic_cluster`, `country` or `collection_year`. Columns with other names can
+be mapped with the `mapping` argument of `amr_import_predictions()`.
+
+# S1.2 Example 1: simulated data with a known truth
+
+`amr_simulate()` generates isolates in lineages, a causal marker and a
+lineage effect, as in the simulation study, and applies two predictors (a
+memorising nearest-neighbour predictor and a marker predictor) under a random
+and a lineage-held-out split, together with external lineages never used for
+training.
+
+```{r sim}
+sim <- amr_simulate(n_lineages = 30, isolates_per_lineage = 15,
+                    external_lineages = 30, seed = 2026)
+x <- amr_import_predictions(sim$predictions)
+```
+
+**Checking the split.** `amr_validate_splits()` compares training and test
+isolates. Both splits keep isolates apart, but only the lineage-held-out split
+keeps lineages apart:
+
+```{r split}
+checks <- amr_validate_splits(x, train_manifest = sim$train_manifest,
+                              group = "lineage")
+checks$consistent_designs
+```
+
+A claimed design can be turned into a check that fails when it is
+contradicted, for example
+`amr_validate_splits(x, train_manifest, group = "lineage", claimed_design = "group")`.
+
+**Internal against external performance.** The optimism of each predictor is
+the internal test AUC minus the AUC on the external lineages:
+
+```{r optimism}
+e <- amr_evaluate(x, validate = FALSE)
+auc <- as.data.frame(e)
+auc <- auc[auc$metric == "roc_auc", c("model_id", "dataset_id", "estimate")]
+auc <- reshape(auc, idvar = "model_id", timevar = "dataset_id",
+               direction = "wide")
+names(auc) <- c("model", "external", "internal")
+auc$optimism <- auc$internal - auc$external
+auc[, -1] <- round(auc[, -1], 3)
+print(auc[, c("model", "internal", "external", "optimism")], row.names = FALSE)
+```
+
+**Performance by distance to training.** Without an external dataset, the
+same problem appears in the relation between performance and the genomic
+distance from each test isolate to its nearest training isolate (Fig. S1):
+
+```{r distance}
+knn <- x[x$model_id == "knn/random", ]
+knn$dataset_id <- "all test isolates"
+d <- amr_distance_eval(knn, distances = sim$distances,
+                       train_manifest = sim$train_manifest,
+                       bands = c(0, 20, 100, Inf))
+d$trend[, c("model", "effect", "lower", "upper")]
+```
+
+```{r fig-distance, fig.cap = "Fig. S1. ROC-AUC of the memorising predictor (random split) by distance to the nearest training isolate, with 95% DeLong intervals. The dashed line marks chance."}
+bb <- d$by_band[d$by_band$metric == "roc_auc", ]
+xs <- seq_len(nrow(bb))
+plot(xs, bb$estimate, ylim = c(0, 1), xlim = c(0.6, max(xs) + 0.4), xaxt = "n",
+     type = "b", pch = 19, lwd = 2, col = "#2a78d6", bty = "l", las = 1,
+     xlab = "Distance to nearest training isolate", ylab = "ROC-AUC")
+axis(1, at = xs, labels = as.character(bb$band))
+arrows(xs, bb$lower, xs, bb$upper, angle = 90, code = 3, length = 0.04,
+       lwd = 2, col = "#2a78d6")
+abline(h = 0.5, lty = 2, col = "grey50")
+```
+
+Because these predictions are probabilities and no threshold was given, the
+trend is the change in each isolate's squared error per standard deviation of
+distance; for categorical predictions it is an odds ratio of correct
+classification.
+
+**Isolate and lineage bootstrap.** For the marker predictor on the external
+set (450 isolates in 30 lineages), resampling lineages gives a wider interval,
+reflecting the 30 independent lineages rather than 450 isolates:
+
+```{r bootstrap}
+ext <- x[x$model_id == "marker/lineage" & x$dataset_id == "external", ]
+ci <- function(unit) {
+  b <- as.data.frame(amr_bootstrap(ext, resample_by = unit, B = 500, seed = 1))
+  b[b$metric == "roc_auc", c("estimate", "lower", "upper", "n_groups")]
+}
+rbind(isolate = ci("isolate_id"), lineage = ci("lineage"))
+```
+
+**Calibration.** On the external lineages, the memorising predictor's
+probabilities are uninformative (slope near 0), and the marker predictor's are
+informative but too cautious (slope above 1), because it averages over lineage
+effects it cannot see (Fig. S2):
+
+```{r calibration}
+cal <- amr_calibration(x[x$dataset_id == "external" &
+                         x$model_id %in% c("knn/random", "marker/random"), ],
+                       bins = 10)
+cal$summary[, c("model_id", "intercept", "slope", "ece")]
+```
+
+```{r fig-calibration, fig.width = 8, fig.cap = "Fig. S2. Calibration on the external lineages of the memorising (left) and marker (right) predictors: binned observed proportions with 95% Wilson intervals against predicted probability."}
+plot(cal)
+```
+
+# S1.3 Example 2: genotype rules on public K. pneumoniae data
+
+The case-study data are distributed with the package. `amr_data_summary()`
+tabulates isolates and phenotypes for each rule:
+
+```{r ncbi}
+d <- amr_example_data()
+x <- amr_import_predictions(d)
+s <- amr_data_summary(x)
+print(s[, c("model_id", "n_isolates", "n_S", "n_I_SDD", "n_R")],
+      row.names = FALSE)
+```
+
+**Evaluation.** `amr_evaluate()` reports both families of metrics for each
+rule; here sensitivity, specificity and the error rates:
+
+```{r evaluate}
+e <- amr_evaluate(x)
+key <- c("sensitivity", "specificity", "very_major_error", "major_error")
+tab <- as.data.frame(e)
+tab <- tab[tab$metric %in% key,
+           c("model_id", "metric", "estimate", "lower", "upper")]
+tab[, 3:5] <- round(tab[, 3:5], 3)
+print(tab, row.names = FALSE)
+```
+
+```{r fig-ncbi, fig.width = 6.5, fig.height = 5, fig.cap = "Fig. S3. Sensitivity and specificity of the four rules with 95% Wilson intervals, as drawn by the package's plot method."}
+plot(e)
+```
+
+**Intermediate results.** The `intermediate` argument sets the rule for I
+and SDD results:
+
+```{r intermediate}
+rules <- c("exclude", "susceptible", "resistant")
+im <- do.call(rbind, lapply(rules, function(rule) {
+  r <- as.data.frame(amr_evaluate(x, intermediate = rule))
+  r <- r[r$metric %in% c("sensitivity", "specificity"), ]
+  data.frame(model = r$model_id, metric = r$metric, rule = rule,
+             estimate = round(r$estimate, 3))
+}))
+reshape(im, idvar = c("model", "metric"), timevar = "rule", direction = "wide")
+```
+
+**Cluster weighting.** With `weight_by = "genomic_cluster"`, each SNP cluster
+counts once; isolates outside a cluster count as their own group:
+
+```{r weighting}
+k <- c("sensitivity", "very_major_error")
+iso <- as.data.frame(e)
+clu <- as.data.frame(amr_evaluate(x, weight_by = "genomic_cluster"))
+cmp <- merge(iso[iso$metric %in% k, c("model_id", "metric", "estimate")],
+             clu[clu$metric %in% k, c("model_id", "metric", "estimate")],
+             by = c("model_id", "metric"),
+             suffixes = c("_isolates", "_clusters"))
+cmp[, 3:4] <- round(cmp[, 3:4], 3)
+print(cmp, row.names = FALSE)
+```
+
+**Cluster bootstrap and paired comparison.** For meropenem:
+
+```{r cluster-bootstrap}
+mero <- x[x$drug == "MEM", ]
+vme <- function(unit) {
+  b <- as.data.frame(amr_bootstrap(mero, resample_by = unit, B = 500, seed = 1))
+  b <- b[b$metric == "very_major_error", ]
+  data.frame(model = b$model_id, unit = unit, groups = b$n_groups,
+             lower = round(b$lower, 3), upper = round(b$upper, 3))
+}
+print(rbind(vme("isolate_id"), vme("genomic_cluster")), row.names = FALSE)
+```
+
+```{r paired}
+pc <- amr_paired_compare(mero, models = c("carbapenemase genes",
+                         "carbapenemase or porin + ESBL/AmpC"),
+                         resample_by = "genomic_cluster", B = 500, seed = 1)
+pc <- as.data.frame(pc)
+pc[pc$metric %in% c("accuracy", "very_major_error", "major_error"),
+   c("metric", "difference", "lower", "upper", "n_matched", "mcnemar_p")]
+```
+
+**Stability over time.** Any column can be added to the stratification with
+`by`:
+
+```{r period}
+x$period <- cut(d$collection_year, c(-Inf, 2016, 2020, Inf),
+                labels = c("to 2016", "2017-2020", "2021 on"))
+bp <- as.data.frame(amr_evaluate(x, by = "period"))
+keep <- bp$metric == "very_major_error" & bp$drug == "CIP" &
+  bp$period != "(missing)"
+w <- bp[keep,
+        c("model_id", "period", "denominator", "estimate", "lower", "upper")]
+w[, 4:6] <- round(w[, 4:6], 3)
+print(w, row.names = FALSE)
+```
+
+**Provenance and report.** `amr_provenance()` labels each reporting item as
+supplied, checked or not assessable, and `amr_report()` writes a
+self-contained report:
+
+```{r provenance}
+p <- amr_provenance(
+  x, e,
+  dataset_info = list(source = "NCBI Pathogen Detection PDG000000012.2568"),
+  model_info = list(description = "Rules applied to AMRFinderPlus calls",
+                    training_data = "None (rules, not trained models)"))
+table(p$status)
+open_items <- p[p$status == "not assessable", c("tripod_item", "item")]
+print(head(open_items, 4), row.names = FALSE)
+```
+
+```{r report, eval = FALSE}
+amr_report(x, file = "evaluation-report.html", format = "html")
+```
+
+# S1.4 Session information
+
+```{r session}
+sessionInfo()
+```

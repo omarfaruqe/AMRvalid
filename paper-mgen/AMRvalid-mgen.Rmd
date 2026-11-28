@@ -9,7 +9,9 @@ link-citations: false
 ---
 
 ```{r setup, include = FALSE}
-knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.path = "figures/", dev = c("png", "tiff"),
+                      dev.args = list(tiff = list(compression = "lzw")))
 library(AMRvalid)
 
 # Results shared with the R Journal version, in ../paper/data
@@ -50,6 +52,15 @@ late <- g[!is.na(g$collection_year) & g$collection_year >= 2021 & g$truth == "R"
 n_missed <- nrow(late)
 n_missed_pmqr <- sum(late[["prediction.QRDR mutations or PMQR genes"]] == "R")
 fmt <- function(n) format(n, big.mark = ",")
+# Pipe table with set relative column widths (Word otherwise squeezes short columns)
+kable_w <- function(df, widths, caption) {
+  pad <- function(v) gsub("\\|", "/", as.character(v))
+  head <- paste0("| ", paste(names(df), collapse = " | "), " |")
+  rule <- paste0("|", paste(strrep("-", widths), collapse = "|"), "|")
+  body <- apply(df, 1, function(r) paste0("| ", paste(pad(r), collapse = " | "), " |"))
+  knitr::asis_output(paste(c(head, rule, body, "", paste0("Table: ", caption)),
+                           collapse = "\n"))
+}
 n_mem <- length(unique(d$isolate_id[d$drug == "meropenem"]))
 n_cip <- length(unique(d$isolate_id[d$drug == "ciprofloxacin"]))
 u <- unique(d[, c("isolate_id", "genomic_cluster", "collection_year")])
@@ -74,34 +85,30 @@ ORCID: Md Omar Faruqe, 0000-0002-1226-7226 (faruqe@ru.ac.bd); Md. Humayun Kabir,
 # Abstract
 
 Whole-genome sequencing is increasingly used to predict antimicrobial
-resistance, and published evaluations often report high agreement with
-laboratory susceptibility testing. Two features of bacterial data can make
-such figures misleading. Isolates of the same lineage share most of their
-genome and often their phenotype, so a predictor evaluated on a random split
-of related isolates can score well by recognising lineages rather than
-resistance mechanisms. And the laboratory reference standard can itself
-change when clinical breakpoints are revised. We quantified both effects and
-developed AMRvalid, an open-source R package that evaluates resistance
-predictions made by other tools against phenotypic reference results, in the
-terms of both machine learning and susceptibility testing, while accounting
-for population structure. In a simulation study, a random split overstated
-the area under the receiver operating characteristic curve on new lineages by
-up to `r f2(knn_opt)` for a predictor that memorised lineages, and by up to
-`r f2(ridge_opt)` for a penalised logistic regression that also learned the
-causal resistance marker. With 8 to 50 test lineages, bootstrap intervals
-that resampled isolates contained the true performance on new lineages in
-only
+resistance, and evaluations often report high agreement with laboratory
+susceptibility testing. Two features of bacterial data can make such figures
+misleading. Isolates of one lineage share most of their genome and often their
+phenotype, so a predictor tested on a random split of related isolates can
+score well by recognising lineages rather than resistance mechanisms; and the
+reference phenotypes can change when clinical breakpoints are revised. We
+quantified both effects and developed AMRvalid, an open-source R package that
+evaluates resistance predictions made by other tools while accounting for
+population structure. In simulations, a random split overstated the area
+under the receiver operating characteristic curve on new lineages by up to
+`r f2(knn_opt)` for a predictor that memorised lineages and by up to
+`r f2(ridge_opt)` for a penalised regression that also learned the causal
+marker. With 8 to 50 test lineages, bootstrap intervals that resampled
+isolates contained the true performance in only
 `r rng(c(cov_iso_auc, cov_iso_vme))` of replicates, against
 `r rng(c(cov_lin_auc, cov_lin_vme))` for intervals that resampled lineages.
-In `r fmt(n_iso)` *Klebsiella pneumoniae* isolates with public antibiograms,
-counting each SNP cluster once raised the very major error rate of all four
-genotype rules evaluated. For a rule based on quinolone
-resistance-determining region substitutions, the very major error rate for
-ciprofloxacin rose from `r pct(vme_early)` in isolates collected up to 2016 to
-`r pct(vme_late)` in those collected from 2021 on; `r n_missed_pmqr` of the
-`r n_missed` recent misses carried plasmid-mediated quinolone resistance
-genes alone, a pattern consistent with the 2019 lowering of ciprofloxacin
-breakpoints rather than with a change in the predictor. Evaluations of
+In `r fmt(n_iso)` public *Klebsiella pneumoniae* isolates, counting each
+single-nucleotide polymorphism cluster once raised the very major error rate
+of all four genotype rules evaluated. The very major error rate of a rule
+based on quinolone resistance-determining region substitutions rose from
+`r pct(vme_early)` for isolates collected up to 2016 to `r pct(vme_late)` from
+2021 on; `r n_missed_pmqr` of the `r n_missed` recent misses carried only
+plasmid-mediated quinolone resistance genes, consistent with the 2019 lowering
+of ciprofloxacin breakpoints rather than a change in the rule. Evaluations of
 genome-based resistance prediction should hold out lineages, report
 cluster-aware uncertainty and record the breakpoint version of the reference
 results.
@@ -133,9 +140,10 @@ rule-based or machine-learned.
    https://doi.org/10.5281/zenodo.24151080.
 2. The *K. pneumoniae* case-study data were derived from NCBI Pathogen
    Detection, analysis version PDG000000012.2568
-   (https://www.ncbi.nlm.nih.gov/pathogens/). The derived dataset, with the
-   BioSample and BioProject accession of every isolate, is distributed with the
-   package as `amr_example_data()`, and the script that rebuilds it from the
+   (https://www.ncbi.nlm.nih.gov/pathogens/). The BioSample and BioProject
+   accessions, phenotypes and rule predictions of all isolates are listed in
+   Table S1. The derived dataset is also distributed with the package as
+   `amr_example_data()`, and the script that rebuilds it from the
    public files is in the source repository (`data-raw/`).
 3. The simulation scripts, their outputs and the code that produced every
    figure and table in this article are in the source repository
@@ -151,7 +159,8 @@ detect known resistance determinants and translate them into predicted
 phenotypes, and machine-learning models increasingly learn the relationship
 from collections of genomes with laboratory results [@kim2022; @hicks2019].
 Before such predictions inform treatment or surveillance, they must be shown
-to agree with phenotypic susceptibility testing. The EUCAST subcommittee on
+to agree with phenotypic susceptibility testing. The subcommittee of the European Committee on Antimicrobial Susceptibility
+Testing (EUCAST) on
 whole-genome sequencing for susceptibility testing found the published
 evidence for genotype-based prediction poor and called for agreed principles
 and minimum performance standards for its evaluation [@ellington2017]. How
@@ -159,7 +168,7 @@ such evaluations are designed therefore matters as much as the predictors
 themselves.
 
 The first difficulty is population structure. Bacterial populations are
-strongly clonal: *K. pneumoniae*, for example, comprises hundreds of
+strongly clonal: *Klebsiella pneumoniae*, for example, comprises hundreds of
 deep-branching lineages, and much of its resistance burden is concentrated in
 a few globally distributed clones [@wyres2020]. Isolates of one lineage share
 most of their genome and often their phenotype, so genotype and phenotype are
@@ -178,7 +187,8 @@ they over-represent outbreaks and surveillance of resistant clones.
 The second difficulty is that the reference standard is not fixed.
 Phenotypes in public databases come from many laboratories, methods and
 breakpoint versions, which the metadata often do not record. Breakpoints are
-revised as evidence accumulates; in 2019, for example, CLSI lowered the
+revised as evidence accumulates; in 2019, for example, the Clinical and Laboratory Standards Institute
+(CLSI) lowered the
 ciprofloxacin breakpoints for Enterobacterales, and laboratories adopted the
 revision gradually [@humphries2019]. Isolates with the same genotype can then
 be labelled susceptible in one year and non-susceptible in a later one, and
@@ -229,7 +239,8 @@ against phenotypic reference results; it does not train predictors, detect
 resistance determinants or compute genomic distances. Its input has one row
 per isolate, antimicrobial and predictor, holding the reference phenotype and
 the prediction, which may be a binary call, a probability, a predicted
-susceptibility category (S, I, SDD or R) or a predicted minimum inhibitory
+susceptibility category (susceptible, S; intermediate, I;
+susceptible-dose dependent, SDD; or resistant, R) or a predicted minimum inhibitory
 concentration (MIC). Optional columns identify the train/test partition and
 grouping variables such as lineage, genomic cluster, study, country and
 collection year.
@@ -243,7 +254,8 @@ balanced accuracy, F1 score, Matthews correlation coefficient and, for
 probabilistic predictions, the AUC, Brier score and log loss. The
 susceptibility-testing family comprises categorical agreement and very
 major, major and minor error rates and, for predicted MICs, essential
-agreement (within one doubling dilution) and bias. Following the FDA guidance
+agreement (within one doubling dilution) and bias. Following the guidance of the US Food and Drug
+Administration (FDA)
 [@fda2009], very major errors are divided by the number of resistant
 reference isolates and major errors by the number of susceptible ones; with
 intermediate results excluded, the very major error rate is then one minus
@@ -274,7 +286,8 @@ when a claimed design is contradicted, for instance when test lineages also
 occur in training.
 
 **Distance to training.** Given a matrix of genomic distances computed
-elsewhere, such as SNP or core-genome MLST allele distances, each test isolate
+elsewhere, such as SNP or core-genome multilocus sequence typing (cgMLST) allele
+distances, each test isolate
 is assigned the distance to its nearest training isolate, and performance is
 summarised in distance bands. A trend model estimates the change per standard
 deviation of distance: a logistic regression of correct classification for
@@ -331,7 +344,7 @@ fun_tab <- data.frame(
               "Provenance table and evaluation report",
               "Simulate isolates in lineages with a known truth")
 )
-knitr::kable(fun_tab, caption = "Table 1. Main functions of AMRvalid.")
+kable_w(fun_tab, c(30, 70), "Table 1. Main functions of AMRvalid.")
 ```
 
 ## Simulation study
@@ -387,7 +400,8 @@ processor cores.
 
 The case study used *K. pneumoniae* genomes with laboratory susceptibility
 results for meropenem and ciprofloxacin from NCBI Pathogen Detection
-[@ncbipd], analysis version PDG000000012.2568, which fixes the snapshot. Of
+[@ncbipd], analysis version PDG000000012.2568, which fixes the snapshot
+(Table S1). Of
 `r fmt(n_iso)` isolates from `r n_proj` BioProjects, `r fmt(n_mem)` had a
 meropenem result and `r fmt(n_cip)` a ciprofloxacin result. Resistance
 determinants were those reported by NCBI from AMRFinderPlus [@feldgarden2021]
@@ -479,7 +493,7 @@ predictors (mean optimism between `r signed(min(lin_opt))` and
 `r signed(max(lin_opt))`), at the price of more variable estimates from only 8
 test lineages.
 
-```{r fig-optimism, fig.width = 8, fig.height = 3.6, dpi = 300, fig.cap = "Figure 1. Optimism of three predictors (internal test AUC minus AUC on new lineages) under a random split (orange) and a lineage-held-out split (blue), by strength of the lineage effect; 200 replicates per box. Boxes show the interquartile range and whiskers extend to 1.5 times the interquartile range. The dashed line marks no optimism."}
+```{r fig-optimism, fig.width = 8, fig.height = 3.6, dpi = 300, fig.cap = "Figure 1. Optimism of (a) the memorising predictor, (b) the marker predictor and (c) the ridge learner (internal test AUC minus AUC on new lineages; AUC, area under the receiver operating characteristic curve) under a random split (orange) and a lineage-held-out split (blue), by strength of the lineage effect; 200 replicates per box. Boxes show the interquartile range and whiskers extend to 1.5 times the interquartile range. The dashed line marks no optimism."}
 opt <- rbind(reps[, c("lineage_sd", "predictor", "design", "optimism")],
              rreps[, c("lineage_sd", "predictor", "design", "optimism")])
 labs <- c(knn = "Memorising", marker = "Marker", ridge = "Ridge learner")
@@ -495,6 +509,8 @@ for (p in names(labs)) {
           ylim = c(-0.45, 0.5), xlab = "Lineage effect", ylab = "Optimism (AUC)")
   box(bty = "l")
   title(main = labs[p], font.main = 1)
+  mtext(paste0("(", letters[match(p, names(labs))], ")"), side = 3, line = 0.6,
+        adj = -0.25, font = 2, cex = 0.9)
   axis(1, at = 1:3, labels = c("weak", "moderate", "strong"), gap.axis = 0)
   abline(h = 0, lty = 2, col = "grey40")
 }
@@ -515,7 +531,7 @@ under the random split they covered the truth in
 `r rng(summ$coverage_isolate_bootstrap[mk_rand])` of replicates, against
 `r rng(summ$coverage_lineage_bootstrap[mk_rand])` for lineage intervals.
 
-```{r fig-coverage, fig.width = 7, fig.height = 3.4, dpi = 300, fig.cap = "Figure 2. Coverage of the true AUC on new lineages by 95% bootstrap intervals in the lineage-held-out design (8 test lineages), resampling isolates (orange) or lineages (blue), for the memorising and marker predictors. Bars show ±2 Monte Carlo standard errors; the dashed line marks the nominal 95%."}
+```{r fig-coverage, fig.width = 7, fig.height = 3.4, dpi = 300, fig.cap = "Figure 2. Coverage of the true AUC on new lineages by 95% bootstrap intervals in the lineage-held-out design (8 test lineages), resampling isolates (orange) or lineages (blue), for (a) the memorising and (b) the marker predictor. AUC, area under the receiver operating characteristic curve. Bars show ±2 Monte Carlo standard errors; the dashed line marks the nominal 95%."}
 op <- par(mfrow = c(1, 2), mar = c(3.6, 3.8, 2, 0.5), mgp = c(2.3, 0.6, 0),
           cex = 0.8, las = 1)
 for (p in c("knn", "marker")) {
@@ -523,6 +539,8 @@ for (p in c("knn", "marker")) {
   dd <- dd[order(dd$lineage_sd), ]
   plot(NA, xlim = c(0.6, 3.4), ylim = c(0, 1), xaxt = "n", bty = "l",
        xlab = "Lineage effect", ylab = "Coverage", main = labs[p], font.main = 1)
+  mtext(paste0("(", letters[match(p, c("knn", "marker"))], ")"), side = 3, line = 0.6,
+        adj = -0.25, font = 2, cex = 0.9)
   axis(1, at = 1:3, labels = c("weak", "moderate", "strong"))
   abline(h = 0.95, lty = 2, col = "grey40")
   for (k in c("isolate", "lineage")) {
@@ -553,7 +571,7 @@ predictors. All predictors were unbiased on new lineages in this design
 instead of 200 bootstrap replicates changed coverage by at most
 `r round(100 * bdiff, 1)` percentage points, within Monte Carlo error.
 
-```{r fig-extension, fig.width = 8, fig.height = 5, dpi = 300, fig.cap = "Figure 3. Coverage of the true performance on new lineages by 95% bootstrap intervals in the follow-up study (moderate lineage effect), by number of test lineages, for the AUC (top) and the very major error rate (VME, bottom). Orange: resampling isolates; blue: resampling lineages. Bars show ±2 Monte Carlo standard errors; the dashed line marks the nominal 95%."}
+```{r fig-extension, fig.width = 8, fig.height = 5, dpi = 300, fig.cap = "Figure 3. Coverage of the true performance on new lineages by 95% bootstrap intervals in the follow-up study (moderate lineage effect), by number of test lineages, for the area under the receiver operating characteristic curve (AUC; a–c) and the very major error rate (VME; d–f), for the memorising (a, d), marker (b, e) and ridge (c, f) predictors. Orange: resampling isolates; blue: resampling lineages. Bars show ±2 Monte Carlo standard errors; the dashed line marks the nominal 95%."}
 op <- par(mfrow = c(2, 3), mar = c(3.6, 3.6, 2.2, 0.6), mgp = c(2.2, 0.6, 0),
           cex = 0.8, las = 1)
 for (m in c("roc_auc", "very_major_error")) {
@@ -564,6 +582,8 @@ for (m in c("roc_auc", "very_major_error")) {
     plot(NA, xlim = c(0.7, 3.3), ylim = c(0, 1), xaxt = "n", bty = "l",
          xlab = "Test lineages", ylab = "Coverage", font.main = 1,
          main = paste0(labs[p], ": ", if (m == "roc_auc") "AUC" else "VME"))
+    panel <- letters[(m == "very_major_error") * 3 + match(p, c("knn", "marker", "ridge"))]
+    mtext(paste0("(", panel, ")"), side = 3, line = 0.6, adj = -0.25, font = 2, cex = 0.9)
     axis(1, at = xs, labels = dd$test_lineages)
     abline(h = 0.95, lty = 2, col = "grey40")
     for (k in c("isolate", "lineage")) {
@@ -635,12 +655,13 @@ tab2 <- data.frame(
   `VME, isolates` = sapply(models, function(m) f2(get(e, m, "very_major_error"))),
   `VME, clusters` = sapply(models, function(m) f2(get(clu, m, "very_major_error"))),
   check.names = FALSE)
-knitr::kable(tab2, row.names = FALSE,
-             caption = paste("Table 2. Performance of four genotype rules on",
+kable_w(tab2, c(34, 20, 20, 13, 13), paste("Table 2. Performance of four genotype rules on",
                              fmt(n_iso), "K. pneumoniae isolates from NCBI Pathogen Detection,",
                              "with 95% Wilson intervals. VME: very major error rate (resistant",
                              "isolates predicted susceptible), counting each isolate once or each",
-                             "SNP cluster once. Intermediate results excluded."))
+                             "single-nucleotide polymorphism (SNP) cluster once. ESBL, extended-spectrum",
+                             "beta-lactamase; QRDR, quinolone resistance-determining region; PMQR,",
+                             "plasmid-mediated quinolone resistance. Intermediate results excluded."))
 ```
 
 Counting each SNP cluster once raised the very major error rate of all four
@@ -726,12 +747,13 @@ tab3 <- data.frame(
   `Missed by QRDR rule, PMQR only` = paste0(pm$missed_pmqr, " of ", pm$missed),
   `Susceptible isolates, PMQR only` = paste0(pm$S_pmqr, " of ", pm$S),
   check.names = FALSE)
-knitr::kable(tab3, row.names = FALSE,
-             caption = paste("Table 3. Very major error rate (VME) of the two ciprofloxacin rules",
+kable_w(tab3, c(12, 11, 19, 19, 15, 16), paste("Table 3. Very major error rate (VME) of the two ciprofloxacin rules",
                              "by collection period, with 95% Wilson intervals, and the number of",
                              "isolates carrying PMQR genes without a QRDR substitution among",
                              "resistant isolates missed by the QRDR rule and among susceptible",
-                             "isolates. Isolates without a collection year are omitted."))
+                             "isolates. QRDR, quinolone resistance-determining region; PMQR,",
+                             "plasmid-mediated quinolone resistance. Isolates without a collection",
+                             "year are omitted."))
 ```
 
 ## AMRvalid agrees with independent implementations
@@ -755,10 +777,126 @@ bootstrap with 1,000 replicates on a stratum of 5,078 isolates 1.6 s.
 
 # Discussion
 
-*[Planned: summary of findings; a reporting checklist for authors and
-reviewers; comparison with existing practice; limitations (simulation
-assumptions, a single species, two studies contributing most of the recent
-misses, unrecorded breakpoint versions); future work.]*
+This study shows that the way genome-based resistance predictions are
+evaluated can change the conclusion as much as the predictor itself. In
+simulation, a random split overstated performance on new lineages, not only
+for a predictor that memorised lineages but also for a penalised regression
+that learned the true mechanism; intervals that treated related isolates as
+independent missed the truth in
+`r pct(1 - max(c(cov_iso_auc, cov_iso_vme)))` to
+`r pct(1 - min(c(cov_iso_auc, cov_iso_vme)))` of replicates in the follow-up
+study, whatever the number of lineages; and intervals that resampled
+lineages came much closer to their nominal level. In public *K. pneumoniae*
+data, clonal clusters made isolate-level very major error rates look lower
+than performance across distinct strains, the handling of intermediate results
+moved specificity by several percentage points, and the apparent accuracy of a
+ciprofloxacin rule changed over time in a way that points to the reference
+standard rather than the rule.
+
+**Population structure.** The optimism of random splits is well recognised
+for structured data in ecology [@roberts2017] and for bacterial association
+studies [@earle2016], and population structure has been identified as a
+significant confounder of machine-learning resistance prediction [@kim2022].
+Our results show that the bias is not a curiosity of degenerate predictors: any
+learner with access to features that identify lineages, which includes most
+genome-wide models, can exploit them, and the stronger the association between
+lineage and phenotype, the larger the bias. Lineage-structured
+populations such as *K. pneumoniae*, in which resistance is concentrated in a
+few successful clones [@wyres2020], are where this matters most. Holding out
+whole lineages or genomic clusters removed the bias in every scenario. Where
+the training data are not available, as when a published tool is evaluated on
+new isolates, the relation between performance and genomic distance to the
+training data serves a similar purpose, because a predictor that has learned
+lineages degrades sharply with distance.
+
+**Uncertainty.** The failure of isolate-level intervals is a consequence of
+dependence [@field2007]: their width shrinks with the number of isolates,
+whereas the information about new strains grows with the number of
+independent lineages. Adding isolates from the same lineages therefore makes
+such intervals more confidently wrong. Lineage-level intervals were much
+better, but with tens of lineages their coverage was closer to 90% than 95%,
+so they are best read as approximate, and the number of independent lineages
+in a test set is itself worth reporting. The moderate widening of cluster
+intervals in the public data reflects its many small clusters; collections
+dominated by a few outbreak clones would show larger differences.
+
+**The reference standard.** Evaluations usually treat laboratory phenotypes
+as fixed truth. Our case study shows how a revision of breakpoints can make a
+stable predictor appear to deteriorate: isolates with PMQR genes alone were
+mostly labelled susceptible before 2017 and resistant after the 2019 CLSI
+revision [@humphries2019]. The same mechanism can work in reverse, flattering
+a predictor whose training labels used older breakpoints, and it confounds
+temporal validation, in which a later test period is meant to show how a
+predictor ages. Public metadata rarely record the breakpoint standard and
+version. Where MICs are available, reinterpreting them under a single,
+stated standard removes this source of drift; where only categories are
+available, the breakpoint version should at least be reported and changes over
+time interpreted with revisions in mind.
+
+**Two vocabularies.** Reporting machine-learning and susceptibility-testing
+metrics side by side matters for decisions. For susceptibility test devices,
+the FDA guidance asks for categorical agreement above 89.9%, a major error
+rate below 3% and a very major error rate whose upper 95% confidence limit is
+below 7.5% [@fda2009]. By that standard, the QRDR rule's specificity of
+`r f2(get(e, models[3], "specificity"))` would look attractive, but its very
+major error rate of `r f2(get(e, models[3], "very_major_error"))` would rule
+it out, and the comparison changes again once clusters are counted once. We do
+not suggest that device criteria are the right ones for every use of genomic
+prediction; acceptance criteria belong to the intended use. The point is that
+the quantities on which such criteria are built, with honest intervals, should
+be reported so that readers can apply the criteria relevant to them.
+
+**Recommendations.** Table 4 summarises our recommendations for authors and
+reviewers of evaluations of genome-based resistance prediction. Most require
+no new data, only information that evaluators usually have but do not report,
+and AMRvalid implements the corresponding checks and analyses.
+
+```{r table-checklist}
+tab4 <- data.frame(
+  Item = c("Stratification", "Reference standard", "Intermediate results",
+           "Validation design", "Independent units", "Uncertainty",
+           "Metrics", "Clonal clusters", "Stability", "Open items"),
+  Recommendation = c(
+    "Report performance for each species and antimicrobial, not pooled across them.",
+    "State the reference method, breakpoint standard and version; where MICs are available, reinterpret them under one stated standard.",
+    "State how I and SDD results were handled and, when they are common, show the effect of alternative rules.",
+    "Describe how isolates were split; hold out lineages or genomic clusters, state how these were defined, and check training and test sets for overlap.",
+    "Report the number of independent lineages or clusters in the test set, not only the number of isolates.",
+    "Give intervals that resample lineages or clusters; do not use isolate-level intervals for performance on new strains.",
+    "Report machine-learning metrics and very major, major and minor error rates, with the denominators used.",
+    "Report cluster-weighted metrics alongside isolate-level ones when large clusters are present.",
+    "Check performance across collection periods, studies and countries, and interpret changes in the light of breakpoint revisions.",
+    "State what the data cannot show, such as unrecorded breakpoint versions or possible leakage before the split.")
+)
+kable_w(tab4, c(22, 78), "Table 4. Recommendations for evaluations of genome-based antimicrobial resistance prediction.")
+```
+
+**Limitations.** The simulation was deliberately simple: lineages of equal
+size in a two-dimensional genome space, a single causal marker, and a lineage
+effect independent of the marker apart from their shared distribution. Real
+populations have nested structure, recombination and lineages of very
+different sizes, which probably makes the optimism of random splits larger
+rather than smaller, but the size of the effects will differ. Lineage
+intervals did not reach nominal coverage in any setting, and better interval
+methods for few clusters deserve study. The case study covered one species,
+two antimicrobials and four simple rules, and isolates with public antibiograms
+are a selected subset of genomes, enriched for surveillance of resistant
+strains. Isolates outside any SNP cluster were treated as unrelated, which
+probably understates their dependence. The breakpoint explanation of the change
+in ciprofloxacin performance is an inference, because the breakpoint version is
+not recorded, and two studies contributed most of the recent misses. Finally,
+the framework evaluates predictions; it cannot detect leakage that happened
+upstream, for example feature selection or tuning on the whole dataset, and its
+conclusions about population structure depend on the lineage labels, clusters
+and distances supplied.
+
+**Conclusion.** The reported accuracy of genome-based resistance prediction
+depends on how isolates are split, how uncertainty is quantified and what the
+reference phenotypes mean. Holding out lineages, resampling lineages for
+intervals, counting clones once alongside isolates, and recording the
+breakpoint version are simple steps that make such evaluations more credible,
+and AMRvalid makes them routine for anyone who can produce a table of
+predictions.
 
 # Funding information
 
@@ -770,12 +908,6 @@ M. O. Faruqe: conceptualization, methodology, software, formal analysis,
 data curation, visualization, writing (original draft), writing (review and
 editing). M. H. Kabir: supervision, validation. Both authors read and
 approved the final manuscript.
-
-The package code, documentation and this article were developed with the
-assistance of an AI model (Claude, Anthropic). M. O. Faruqe designed the
-package, directed and reviewed all code and text, and ran the analyses;
-M. H. Kabir validated the results. The authors take full responsibility for
-the content.
 
 # Conflicts of interest
 
@@ -790,5 +922,11 @@ susceptibility data; no ethical approval was required.
 
 The authors thank the laboratories that submitted genomes and antibiograms to
 NCBI Pathogen Detection.
+
+Generative AI tools (Claude, Anthropic) were used to assist with writing the
+package code and documentation and with drafting and editing this article.
+M. O. Faruqe designed the package, directed and reviewed all code and text,
+and ran the analyses; M. H. Kabir validated the results. The authors take full
+responsibility for the content.
 
 # References
