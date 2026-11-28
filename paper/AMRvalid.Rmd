@@ -491,7 +491,7 @@ wide <- reshape(tab[, c("model_id", "metric", "value")], idvar = "model_id",
 wide <- wide[, c("model_id", paste0("value.", key))]
 names(wide) <- c("Rule", "Sensitivity", "Specificity", "VME", "ME")
 knitr::kable(wide, row.names = FALSE, booktabs = TRUE,
-             caption = "Performance of the four rules, with 95\\% Wilson intervals.")
+             caption = "Performance of the four rules, with 95% Wilson intervals.")
 ```
 
 ```{r ncbi-plot, echo = FALSE, fig.width = 6.5, fig.height = 5, out.width = "100%", fig.cap = "Sensitivity and specificity of the four rules with 95\\% Wilson intervals, one row per antimicrobial and rule, as drawn by the package's plot method."}
