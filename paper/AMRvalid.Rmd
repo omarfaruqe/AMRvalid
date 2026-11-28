@@ -483,7 +483,7 @@ each antimicrobial lowers very major errors and raises major errors.
 
 ```{r ncbi-eval}
 e <- amr_evaluate(x)
-key <- c("sensitivity", "specificity", "very_major_error", "major_error")
+key <- c("sensitivity", "specificity")
 tab <- as.data.frame(e)[e$metric %in% key, ]
 tab$value <- sprintf("%.3f (%.2f, %.2f)", tab$estimate, tab$lower, tab$upper)
 wide <- reshape(tab[, c("model_id", "metric", "value")], idvar = "model_id",
@@ -493,12 +493,13 @@ short <- c("carbapenemase genes" = "Carbapenemase",
            "carbapenemase or porin + ESBL/AmpC" = "Carb. or porin",
            "QRDR mutations" = "QRDR", "QRDR mutations or PMQR genes" = "QRDR or PMQR")
 wide$model_id <- short[wide$model_id]
-names(wide) <- c("Rule", "Sensitivity", "Specificity", "VME", "ME")
+names(wide) <- c("Rule", "Sensitivity", "Specificity")
 knitr::kable(wide, row.names = FALSE, booktabs = TRUE,
              caption = paste("Performance of the four rules, with 95% Wilson intervals.",
                              "Carb. or porin: carbapenemase gene, or porin mutation with an",
-                             "ESBL or AmpC gene; QRDR or PMQR: QRDR substitution or PMQR gene;",
-                             "VME, ME: very major and major error rates."))
+                             "ESBL or AmpC gene; QRDR or PMQR: QRDR substitution or PMQR gene.",
+                             "With the default denominators, the very major error rate is one",
+                             "minus sensitivity and the major error rate one minus specificity."))
 ```
 
 ```{r ncbi-plot, echo = FALSE, fig.width = 6.5, fig.height = 5, out.width = "100%", fig.cap = "Sensitivity and specificity of the four rules with 95\\% Wilson intervals, one row per antimicrobial and rule, as drawn by the package's plot method."}
