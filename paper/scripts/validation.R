@@ -5,7 +5,7 @@
 # Writes paper/data/validation.csv, which the article reads.
 #
 # Run from the package root:
-#   Rscript paper/validation.R
+#   Rscript paper/scripts/validation.R
 
 for (p in c("pROC", "yardstick")) {
   if (!requireNamespace(p, quietly = TRUE)) install.packages(p, repos = "https://cloud.r-project.org")

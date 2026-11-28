@@ -11,7 +11,7 @@ is excluded from the package build.
 | `AMRvalid.bib` | References |
 | `data/summary.csv`, `data/run_info.txt` | Simulation study results, copied from `simulation/results/` |
 | `data/extension_*.csv`, `data/ridge_optimism_summary.csv` | Results of the simulation extension, copied from `simulation/results/extension/` |
-| `validation.R`, `data/validation.csv` | Cross-check of AMRvalid metrics against pROC and yardstick, and its output |
+| `scripts/validation.R`, `data/validation.csv` | Cross-check of AMRvalid metrics against pROC and yardstick, and its output |
 | `figures/fig_optimism.png`, `figures/fig_coverage.png` | Simulation study figures, copied from `simulation/results/` |
 | `motivation-letter.md` | Motivating letter required with the submission (rendered to PDF) |
 | `_Rpackages.txt` | R packages needed to build the article, one per line |
@@ -45,7 +45,7 @@ Rscript simulation/run_ridge_optimism.R 200 2
 cp simulation/results/extension/summary.csv paper/data/extension_summary.csv
 cp simulation/results/extension/run_info.txt paper/data/extension_run_info.txt
 cp simulation/results/extension/ridge_optimism_summary.csv paper/data/
-Rscript paper/validation.R
+Rscript paper/scripts/validation.R
 ```
 
 Results do not depend on the number of cores, because each bootstrap is

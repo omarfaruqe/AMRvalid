@@ -868,7 +868,7 @@ values calculated by hand or with base R: the Wilson and Clopper--Pearson
 intervals with `prop.test()` and `binom.test()`; the confusion-table metrics,
 error rates and calibration statistics with hand calculations; and the fast
 metric code used inside `amr_bootstrap()` with `amr_metrics()`. In addition,
-the script `validation.R`, included with this article, compares
+the script `scripts/validation.R`, included with this article, compares
 \CRANpkg{AMRvalid} with independent implementations on simulated predictions:
 ROC-AUC and its DeLong interval with \CRANpkg{pROC}, and sensitivity,
 specificity, predictive values, F1 score, Matthews correlation coefficient,
