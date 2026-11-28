@@ -194,16 +194,19 @@ reported as performance by accident.
 metric_tab <- data.frame(
   Family = c("Classification", "", "Probability", "", "AST agreement", "", ""),
   Metrics = c("Sensitivity, specificity, PPV, NPV, accuracy",
-              "Balanced accuracy, F1 score, Matthews correlation coefficient",
+              "Balanced accuracy, F1 score, MCC",
               "ROC-AUC with DeLong interval",
               "Brier score, log loss",
-              "Categorical agreement, very major, major and minor errors",
-              "Essential agreement (MICs within one doubling dilution)",
-              "Bias (mean log2 ratio of predicted to reference MIC)"),
+              "Categorical agreement; VME, ME, minor errors",
+              "Essential agreement (within one dilution)",
+              "Bias (mean log2 MIC ratio)"),
   Function = c("amr_metrics()", "amr_metrics()", "amr_metrics()", "amr_metrics()",
                "amr_ast_agreement()", "amr_ast_agreement()", "amr_ast_agreement()")
 )
-knitr::kable(metric_tab, caption = "Metrics reported in each stratum of an evaluation.",
+knitr::kable(metric_tab, caption = paste("Metrics reported in each stratum of an evaluation.",
+                             "PPV, NPV: positive and negative predictive values; MCC: Matthews",
+                             "correlation coefficient; VME, ME: very major and",
+                             "major error rates; MIC: minimum inhibitory concentration."),
              booktabs = TRUE)
 ```
 

@@ -5,7 +5,7 @@ fontsize: 11pt
 pagestyle: empty
 ---
 
-26 November 2026
+27 November 2026
 
 The Editor-in-Chief\
 The R Journal
@@ -37,9 +37,10 @@ We believe the article is suitable for The R Journal for three reasons.
    reported together, and how population structure distorts both point
    estimates and intervals.
 2. It contains material that is not part of the package vignettes: a
-   simulation study that quantifies how much a random train/test split
-   overstates performance on new lineages, and how often isolate-level
-   bootstrap intervals miss the true value.
+   simulation study, with a follow-up including a realistic learner, that
+   quantifies how much a random train/test split overstates performance on
+   new lineages and how often bootstrap intervals miss the true value, and a
+   cross-check of the package's metrics against pROC and yardstick.
 3. It is fully reproducible. All examples run from the R Markdown source with
    the CRAN version of the package and its built-in public data, and the
    simulation study can be re-run with the scripts included in this
